@@ -1,0 +1,294 @@
+# Aurora — Technical Architecture
+
+> Status: Phase 0, 2026-11-29. Evidence: [research/pwa-platform-and-hosting.md](research/pwa-platform-and-hosting.md),
+> [research/maps-routing-destinations.md](research/maps-routing-destinations.md). The forecasting
+> method is in [FORECASTING_METHODOLOGY.md](FORECASTING_METHODOLOGY.md).
+
+## 1. The decisive design choice
+
+**The forecast for a place does not depend on who asks. The trip does.**
+
+So the system splits in two:
+
+1. **Server: a shared regional forecast.** On a schedule, it builds a **forecast bundle**: for
+   every *forecast site* in the region (≤ ~300 clusters of good viewing spots), slot-by-slot
+   components (activity scenarios, cloud scenarios, darkness, moon, `kpReq` inputs), with full
+   provenance. API usage and CPU scale with the number of **sites**, not users. Open-Meteo counts
+   every location as a call, so this split is what makes $0 possible.
+2. **Phone: the trip maths.** It runs the same pure TypeScript engine on-device:
+   - drive times from the user's (rounded) origin cell,
+   - arrival → window → pairing → state → ranking.
+
+   The precise home location never leaves the device. Server CPU stays tiny.
+
+3. **Server alert loop.** It runs the **same engine** for each device that opted into alerts, using
+   the preferences and origin cell the device registered.
+
+```
+                 ┌──────────────────── Scheduled ingestion (server) ─────────────────────┐
+ NOAA SWPC ───┐  │ spaceweather-tick (*/10)   weather-tick (hourly, :17)   daily (03:30)  │
+ GFZ Potsdam ─┼─►│  adapters → validate → normalise → ActivityScenarios / SkyScenarios    │
+ Open-Meteo ──┘  │                 └──► bundle builder ──► forecast-bundle vN (KV/edge)    │
+                 │                 └──► forecast log (D1)    housekeeping, aggregates     │
+                 └───────────────────────────────┬────────────────────────────────────────┘
+                                                 │ GET /v1/bundle (ETag, issuedAt)
+ Static (build-time pipelines)                   ▼
+ OSM/Geofabrik, CPCAD, ON parks, ─► sites.json + candidate tiles ─► PWA (MapLibre, engine)
+ light pollution, AACGM grid                     ▲          │ rounded origin cell
+                                                 │          ▼
+                                   GET /v1/drive-times?cell=… ─► ORS matrix (cached per cell)
+ Alerts: alert-tick (*/10) ─► engine per subscribed device ─► dedupe/hysteresis ─► Web Push
+```
+
+## 2. Stack
+
+| Concern | Choice (version at 2026-11-29) | Why | Rejected |
+|---|---|---|---|
+| Front end | **Vite 8 + React 19 + TypeScript**, static SPA | One map screen with no SEO needs. A static build is portable to any host. | Next.js: SSR/RSC add nothing to a client-side map app |
+| Map | **MapLibre GL JS 6.20** (BSD-3) + **OpenFreeMap** vector tiles, our own dark style | No key; commercial OK; good mobile performance | Mapbox/Google (terms, keys); Leaflet (no vector styling) |
+| Map fallback | Protomaps PMTiles extract (Ontario z0–13 ≈ 1.2 GB) on R2 | First-party, if OpenFreeMap fails | GitHub Releases (no CORS) |
+| Bottom sheet & motion | Custom sheet with fixed detents on **motion 14** | Exact native feel, fixed heights | vaul (unmaintained since Dec 2024) |
+| Astronomy | **suncalc 2.1.4** (BSD-2) | Small, accurate to ~0.1° | astronomy-engine (bigger; kept as a check in tests) |
+| Validation | **zod 4** at every trust boundary | Provider schemas churn (SWPC 2026) | — |
+| API / scheduler / push | **Cloudflare Worker** (Hono 4) + Cron Triggers | Real 10-min cadence, no cold starts, $0, no non-commercial clause | Vercel Hobby (15-min + jitter, beta, non-commercial); Render (sleeps, no cron) |
+| Operational DB | **Cloudflare D1** (SQLite), portable SQL only | Next to the Worker; fits the write budget with the packed layout | Supabase (account's 2 free projects already used by HomeFund and Macronaut, as far as I know; please confirm); Neon on the hot path (CU-hours) |
+| Hot state | **Workers KV** (latest bundle and space-weather snapshot) | 288 writes/day at 5-min cadence; the limit is 1,000 | — |
+| Cold archive | R2 (daily NDJSON.gz of bundles) | Replay for verification | Needs a check on whether R2 needs a card |
+| Heavy batch fallback | **GitHub Actions** job running the same TS packages, POSTing results to the Worker | No CPU cap. Used only if the Phase 2 CPU spike fails. | — |
+| Offline data pipelines | **Python 3.12** (osmium, geopandas, rasterio, aacgmv2) run locally/CI, output static files | Best geospatial tooling; runs offline, monthly | — |
+| Tests | **Vitest 5** (engine, providers with recorded fixtures), **Playwright 1.65** (default headless Chromium, iPhone viewport) | — | — |
+
+**Binding risk: Workers Free gives 10 ms of CPU per invocation.**
+- Mitigations: the bundle builder avoids parsing the 920 KB OVATION file on the server (the PWA
+  fetches OVATION directly in expedition mode, since SWPC allows CORS), and work is split across
+  cron invocations.
+- **Phase 2 opens with a spike** that measures real CPU per tick. If it fails: (1) move the weather
+  tick to GitHub Actions, then (2) Workers Paid at about $5/month (the first spend, which needs the
+  user's OK).
+
+## 3. Repository layout (npm workspaces)
+
+```
+aurora/
+├─ apps/
+│  ├─ web/                 PWA (Vite + React). UI only: no forecasting logic.
+│  │  ├─ src/map/          MapLibre setup, style, layers, markers
+│  │  ├─ src/sheet/        bottom sheet, detents, briefing, timeline strip
+│  │  ├─ src/expedition/   expedition mode
+│  │  ├─ src/state/        app-state machine, preferences store (device-local)
+│  │  ├─ src/data/         bundle/drive-time clients, freshness, offline cache
+│  │  └─ src/sw/           service worker
+│  └─ worker/              Cloudflare Worker: API, crons, push, D1 migrations
+├─ packages/
+│  ├─ core/                PURE TypeScript, no I/O, runs in browser/Worker/Node
+│  │  ├─ method/           m0 config (every tunable, versioned)
+│  │  ├─ geo/              AACGM lookup, haversine, origin-cell rounding
+│  │  ├─ astro/            darkness and moon classes (suncalc)
+│  │  ├─ visibility/       kpReq models (interface + kpReq-v0)
+│  │  ├─ probability/      scenario pairing (forecast + climatological members), sensitivity range
+│  │  ├─ uncertainty/      confidence factors
+│  │  ├─ window/           arrival, window search, leave-by
+│  │  ├─ ranking/          states (policy-v0), ordering
+│  │  ├─ alerts/           alert rules, hysteresis (pure)
+│  │  ├─ explain/          "why this destination", "what could go wrong"
+│  │  └─ types/            Bundle, Site, Scenario, Provenance, Evaluation
+│  ├─ providers/           adapters behind interfaces; each with fixtures and schema tests
+│  │  ├─ spaceweather/     swpc (kp-forecast, kp-1m, rtsw, alerts, ovation), gfz (kp, hp30 ensemble)
+│  │  ├─ weather/          open-meteo (forecast, ensemble, historical); eccc (later)
+│  │  ├─ routing/          ors (matrix, directions); osrm (fallback); straight-line
+│  │  └─ climatology/      historical Kp + cloud trajectories → climatological scenario sets (build-time)
+│  └─ verification/        Brier, log loss, reliability bins, ROC, bootstrap (pure)
+├─ pipelines/              Python, offline
+│  ├─ destinations/        OSM + CPCAD + ON parks → sites.json, candidate tiles
+│  ├─ light/               light-pollution sampling per candidate
+│  └─ aacgm/               1° AACGM lookup grid
+└─ docs/
+```
+
+**Dependency rule:** `core` imports nothing from `providers`, `apps` or any I/O. `providers` map
+external data into `core/types`. Apps compose the two. CI enforces it with an ESLint
+import-boundary rule.
+
+## 4. Provider interfaces (replaceable without touching the engine)
+
+```ts
+interface ActivityForecastProvider {          // GFZ, SWPC, future others
+  id: string;
+  fetch(now: Date): Promise<Result<ActivityScenarioSet>>;   // scenarios + provenance
+}
+interface SkyForecastProvider {               // Open-Meteo, ECCC, MET Norway…
+  id: string;
+  fetch(sites: SitePoint[], horizonH: number): Promise<Result<Map<SiteId, SkyScenarioSet>>>;
+}
+interface NowcastProvider { fetch(): Promise<Result<Nowcast>> }            // L1, OVATION
+interface RoutingProvider {
+  matrix(origin: CellCentre, targets: SitePoint[]): Promise<Result<DriveTimes>>;
+  route(origin: CellCentre, target: SitePoint): Promise<Result<RouteGeometry>>;
+}
+interface KpRequiredModel { id: string; kpReq(site: SiteFacts, slot: SlotContext): KpBand }
+```
+
+`Result` is `{ ok: true, value, provenance } | { ok: false, reason, provenance }`. **There are no
+defaults on failure.** A missing input becomes "Can't tell yet" further downstream.
+
+## 5. The forecast bundle (server → client contract)
+
+`GET /v1/bundle?region=on` returns:
+
+```jsonc
+{
+  "schema": 1, "bundleId": "on-2026-11-30T02:17Z", "region": "on",
+  "issuedAt": "...", "methodVersion": "m0", "methodStatus": "experimental",
+  "slotStart": "2026-11-30T02:00Z", "slotMinutes": 30, "slots": 72,
+  "activity": { "scenarios": [{ "id": "gfz-0", "kind": "forecast", "kp3h": [/*24 blocks*/] }, …,
+                              { "id": "clim-17", "kind": "climatology", "kp3h": [ … ] }],
+                "weights": { "forecast": "per-member", "lambdaAct": "by lead (m0)" },
+                "provenance": [ … ], "regime": [ "short", … ] },
+  "sites": [{ "id": "on-0142", "lat": 45.94, "lon": -81.48, "name": "…", "mlat": 55.0,
+              "horizonDeg": 3, "sky": "bortle~2", "access": "public-parking-hours-unknown",
+              "cloud": { "scenarios": [{ "id": "gem", "w": 0.5, "ceff": "base64 int8[72]" }, …],
+                         "provenance": [ … ] } }],
+  "watches": [ … ],           // SWPC alerts/watches, verbatim text + link
+  "attribution": [ … ]
+}
+```
+
+Darkness and moon are **not** shipped: they are computed on the device from lat/lon/time. The size
+is about 300 sites × (3 sky scenarios × 72 bytes) plus metadata, roughly 150–300 KB gzipped
+(to be measured in Phase 2). The ECMWF ENS members (51) are fetched only for the user's shortlist
+through `GET /v1/sky-ensemble?sites=…` (server-cached for 6 h).
+
+**Caching:**
+- `Cache-Control: max-age=300` with an ETag.
+- The service worker uses network-first for the bundle, falling back to its cached copy, and the UI
+  computes freshness from `issuedAt` and the component provenance, never from the HTTP cache.
+
+## 6. Destinations and forecast sites
+
+- **Candidates** (thousands): legal stopping places from OSM (parking, viewpoints, beaches, boat
+  launches, picnic sites, rest areas). Hard safety excludes apply (DATA_SOURCES §5). Each candidate
+  is tagged with its protected area, its per-site access status (verified or unknown; never a blanket rule by park type), light-pollution estimate, water-to-north score
+  and access label. They ship as static 2° GeoJSON tiles with a version id, licensed ODbL.
+- **Forecast sites** (≤ 300): clusters of the best candidates in ~10–15 km areas. Weather is
+  fetched per site, and every candidate in a cluster inherits its site's forecast. The UI marker is
+  the best candidate in the cluster.
+- **Discovery** is POI-first: legal stop first, then darkness. Dark gaps with no known stop appear
+  only as "dark, no known public place to stop".
+
+## 7. Drive times and routing
+
+- The device rounds its origin to a **0.05° cell** (~4–5 km). Only the cell centre is sent.
+- `GET /v1/drive-times?cell=…&set=<candidateSetVersion>`: the Worker checks D1 for the cell. On a
+  miss, it calls the **ORS matrix** once (≤ 3,500 elements: candidates in the straight-line
+  prefilter plus 144 ring samples for the approximate drive-time area), stores the result for 30 days
+  and returns it.
+- `GET /v1/route?cell=…&site=…` returns the route geometry, cached per (cell, site).
+- **Fallbacks:** ORS → OSRM demo (only after asking the operators; ≤ 1 req/s) → straight-line
+  estimate, labelled "straight-line estimate, routing unavailable".
+- Turn-by-turn navigation is handed off to Apple/Google Maps with a **destination-only** link.
+- The ORS key is a Worker secret. A global daily budget counter in D1 refuses new cells at 90% of the
+  quota with a clear UI message.
+
+## 8. Alerts and Web Push
+
+- **Device registration:**
+  - `POST /v1/devices` returns `{deviceId, deviceSecret}`. Only a hash of the secret is stored.
+  - `PUT /v1/devices/:id/alerts` sends `{subscription, prefs, originCell}`.
+  - `DELETE` erases the device, its subscription and its prefs.
+- **alert-tick** (*/10): load the latest bundle, then for each subscribed device run `core` on the
+  sites inside its radius (drive times from the cell cache), apply the `core/alerts` hysteresis
+  against `alerts_sent`, and send.
+- **Push:** VAPID with a WebCrypto implementation in the Worker. `web-push` relies on Node
+  `createECDH`, which is unverified on Workers. The private key is a Worker secret.
+  - The payload is ≤ 4 KB, uses the declarative format (iOS 18.4+) plus a service-worker
+    `push` handler, and always shows a notification.
+  - Topic coalescing per (device, night). 410 responses delete the subscription.
+- **iOS facts that shape this:**
+  - Push works only for Home Screen installs (16.4+), and permission must come from a tap.
+  - There is no background sync, so every decision is made server-side.
+  - Screen Wake Lock in standalone mode needs 18.4+.
+- **Health:** each device shows "alerts healthy, last checked HH:MM". The subscription is re-synced
+  on every app open.
+
+## 9. Data model (D1, portable SQL)
+
+```
+devices(id PK, secret_hash, created_at, last_seen_at)
+alert_prefs(device_id PK→devices, origin_cell, max_drive_min, min_state, min_pct NULL,
+            min_window_min, latest_hour NULL, quiet_start, quiet_end, daily_cap, updated_at)
+push_subscriptions(device_id PK→devices, endpoint, p256dh, auth, created_at, last_ok_at)
+alerts_sent(id PK, device_id, night_key, site_id, state, sent_at, kind)   -- dedupe and hysteresis
+drive_time_cache(cell, set_version, engine, payload BLOB, created_at, PRIMARY KEY(cell,set_version,engine))
+ingest_runs(id PK, provider, product, url, retrieved_at, issued_at, status, error, payload_sha256, r2_key)
+bundle_issues(bundle_id PK, region, issued_at, method_version, r2_key, site_count)
+site_forecast_hot(bundle_id, site_id, packed BLOB, PRIMARY KEY(bundle_id, site_id))  -- T1, 7 days
+evaluations(id PK, kind['shown','alerted','systematic'], bundle_id, site_id, window_start,
+            window_end, lead_min, p_raw, p_m0, p_low, p_high, evm_min, confidence, state,
+            method_version, policy_version, components_json)                       -- T2
+outcome_reports(id PK, site_id, window_start, reported_at, eye ['yes','no'], camera
+            ['yes','no','na'], sky ['clear','partly','clouded'], moon_visible, notes NULL)
+verification_bins(component, region, lead_bin, p_bin, month, n, hits, sum_sq_err)   -- T3
+```
+
+**Budgets:**
+- About 17–34k D1 row writes/day at 300 sites, against a limit of 100k/day.
+- T1 hot data is about 20 MB and is pruned daily.
+- T2 is about 105 MB/year; a new D1 database is started each year.
+- Ingest payloads go to R2 for replay.
+
+## 10. Security and privacy
+
+- **Secrets:** ORS key, VAPID private key and admin token are Worker secrets (`wrangler secret`).
+  Local development uses `.dev.vars`, which is git-ignored. Nothing secret ships in `apps/web`.
+- **Validation:** zod on every request body, query and provider payload. Out-of-range coordinates
+  and unknown cells are rejected.
+- **Authorisation:** device endpoints require the device secret, compared in constant time with the
+  hash. Deny by default. Admin and ingest endpoints require the admin token.
+- **Rate limits:**
+  - Per IP for `/v1/drive-times` and `/v1/devices`, using the Workers rate-limiting binding. Its
+    availability on Free is not yet verified; the fallback is a D1 counter.
+  - The global ORS budget guard (§7).
+- **Logs:** ids, cells and counts only. No IPs, coordinates finer than a cell, subscriptions or
+  secrets.
+- **Errors:** generic messages to clients; detail goes to Worker logs.
+- **Location:** raw GPS stays on the device. The server sees 0.05° cells. Outcome reports carry a
+  site id, not a position.
+
+## 11. PWA and offline
+
+- Manifest: `display: standalone`, dark `background_color`, `viewport-fit=cover`, safe-area
+  padding, `black-translucent` status bar, and splash images.
+- **Service worker (hand-written):**
+  - App shell: cache-first, versioned per deploy.
+  - Map tiles: stale-while-revalidate with an LRU cap.
+  - Bundle: network-first, then the cached copy, **always shown with its age**.
+  - Past the hard freshness limit, estimates are withheld (Can't tell, "offline since …").
+- `navigator.storage.persist()` is requested to reduce eviction. Preferences can be exported as a
+  code.
+
+## 12. Observability
+
+Worker logs feed per-tick summaries: CPU ms, rows written, provider status, bundle size.
+`GET /v1/status` (public) shows the last successful ingest per provider and the bundle age. The
+status pill and the "Sources" section read it.
+
+## 13. Testing strategy
+
+| Layer | What | Tool |
+|---|---|---|
+| core | Every rule in FORECASTING_METHODOLOGY. These are fixed-input tests: pairing vs a hand-computed case, persistence (no 1−Π(1−p) inflation), arrival never before departure + drive, hard staleness → Can't tell, the drive-time scaling of states, hysteresis | Vitest |
+| providers | Recorded real responses (fixtures dated and stored in `fixtures/`), schema drift → typed failure | Vitest |
+| worker | API auth, validation, cache paths, budgets, D1 migrations | Vitest + Miniflare |
+| web | Sheet detents, marker → briefing, stale banner, offline, no layout shift (bounding boxes stable across states), iPhone viewport | Playwright (default headless Chromium) |
+| verification | Brier, reliability and bootstrap against known textbook cases | Vitest |
+
+New tests must be seen to fail once, by breaking the code on purpose.
+
+## 14. Environments and deploy
+
+- **Local:** `npm run dev` runs Vite plus `wrangler dev` with local D1/KV, and providers in fixture
+  mode by default. Live mode is opt-in through an env flag.
+- **Production:** Cloudflare (Workers + Static Assets, D1, KV, optionally R2). Deploys go through
+  `wrangler deploy` from CI on `main` once the repo has a remote.
+- **First-time setup (needs the user):** a Cloudflare account, an ORS API key, VAPID keys
+  (generated locally), and optionally Aurorasaurus permission.

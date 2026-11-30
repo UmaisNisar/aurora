@@ -1,0 +1,48 @@
+.map { position: fixed; inset: 0; background: #070b14; touch-action: none; }
+.map__canvas { position: absolute; inset: 0; }
+.map--picking .maplibregl-canvas { cursor: crosshair; }
+.map__fail {
+  position: absolute; left: var(--gutter); right: var(--gutter); top: calc(var(--safe-top) + 140px);
+  padding: 16px; border-radius: 16px; background: var(--night-1); color: var(--ink-mid); font-size: var(--fs-sub);
+}
+
+/* Attribution stays visible: fixed just above the collapsed sheet, clear of the Layers/Locate stack. */
+.map .maplibregl-ctrl-bottom-left {
+  bottom: calc(var(--collapsed-h) + 8px);
+  left: 8px;
+  max-width: calc(100% - var(--gutter) - var(--hit) - 24px);
+}
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(5, 7, 13, 0.72);
+  color: var(--ink-mid);
+  font: 10px/1.35 var(--font);
+}
+.map .maplibregl-ctrl-attrib a { color: var(--ink-mid); }
+
+/* Destination markers: a 44 px button around a small state-coloured dot. MapLibre positions them
+   (position: absolute on .maplibregl-marker), so .mk must not set position. Colour is never the only
+   carrier: the button's label names the state, and the best site's visible label shows the chance. */
+.mk { width: var(--hit); height: var(--hit); padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.mk__dot { width: 11px; height: 11px; border-radius: 50%; background: var(--mk); box-shadow: 0 0 0 1.5px #05070d; }
+.mk--best .mk__dot { width: 15px; height: 15px; box-shadow: 0 0 0 1.5px #05070d, 0 0 0 6px color-mix(in srgb, var(--mk) 22%, transparent); }
+.mk--sel .mk__dot { width: 18px; height: 18px; box-shadow: 0 0 0 2px var(--ink-hi), 0 0 14px var(--mk); }
+.mk--calm .mk__dot { opacity: 0.55; }
+.mk--shimmer .mk__dot { animation: mk-shimmer 2.8s ease-in-out infinite; }
+@keyframes mk-shimmer { 50% { box-shadow: 0 0 0 1.5px #05070d, 0 0 0 10px color-mix(in srgb, var(--mk) 12%, transparent); } }
+.mk__label {
+  position: absolute; left: 34px; top: 50%; transform: translateY(-50%);
+  white-space: pre; text-align: left; font-size: 13px; line-height: 16px; font-weight: 600; color: var(--ink-hi);
+  text-shadow: 0 0 3px #05070d, 0 0 3px #05070d, 0 0 6px #05070d; pointer-events: none;
+}
+.mk__label:empty { display: none; }
+.map--picking .mk { pointer-events: none; }
+/* Access warning: amber ring on the dot plus a short visible word (colour is not the only carrier). */
+.mk--flagged .mk__dot { box-shadow: 0 0 0 1.5px #05070d, 0 0 0 3.5px var(--signal-amber); }
+.mk__flag {
+  position: absolute; left: 30px; top: 50%; transform: translateY(-50%); white-space: nowrap; pointer-events: none;
+  font-size: 11px; line-height: 14px; font-weight: 700; color: var(--signal-amber); text-shadow: 0 0 3px #05070d, 0 0 3px #05070d;
+}
+.mk__flag:empty { display: none; }

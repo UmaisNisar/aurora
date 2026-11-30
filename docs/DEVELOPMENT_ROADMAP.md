@@ -1,0 +1,140 @@
+# Aurora — Development Roadmap
+
+> Status: Phase 0 complete (docs), 2026-11-29. Each phase ends at a gate: builds, tests pass, and
+> it has been seen working on an iPhone-sized viewport (and later a real iPhone). Nothing is
+> committed or deployed without the owner's go-ahead.
+
+## Summary
+
+| Phase | Outcome | Depends on | Rough size |
+|---|---|---|---|
+| 0 Research & architecture | These docs + research notes | — | done |
+| 1 Product foundation | Installable PWA: map, sheet, preferences, briefing, running the real `m0` engine on **recorded real data** | Decisions D1–D3 | ~3–4k lines |
+| 2 Data integration | Live providers, Worker, bundle, freshness, CPU spike | Cloudflare account; ORS key | ~2–3k lines |
+| 3 Forecasting engine hardening | `kpReq` from a published boundary model, climatological scenario sets, ENS shortlist, explanations, forecast logging live | Phase 2 | ~1.5–2k lines |
+| 4 Destination discovery | Offline pipeline → candidate tiles + ≤300 forecast sites for Ontario; drive-time area | Geofabrik/CPCAD/ON parks; Falchi request | ~1.5k lines (Python + TS) |
+| 5 Trip experience | Expedition mode, route, alerts + Web Push, reroute, outcome reports | Phases 2–4; VAPID | ~2–3k lines |
+| 6 Verification & calibration | Component verification jobs, reliability dashboards, calibration switch | Logged data (activity/sky: weeks; end-to-end: years) | ~1–1.5k lines |
+
+## Decisions needed before Phase 1
+
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | Show a % before calibration? (a) range + Experimental, (b) no % (state + components + "x of 10 activity runs"), (c) single % labelled uncalibrated | **(a)**. It meets the brief's ask for a visibility estimate while staying honest. (b) is the most conservative. |
+| D2 | Is Aurora non-commercial for now? | **Yes, for v1.** It keeps the free Open-Meteo tier and the Falchi atlas usable. Revisit before any public launch. |
+| D3 | Hosting: Cloudflare (Workers + D1) vs Vercel + Neon vs GitHub Actions batch | **Cloudflare**, gated by the Phase 2 CPU spike |
+| D4 | Launch region | **Ontario** (plus the immediately adjacent areas reachable within 6 h of the Golden Horseshoe). The architecture is global; the curated data is regional. |
+
+## Owner actions (things only you can do)
+
+| When | Action |
+|---|---|
+| Before Phase 2 | Create a Cloudflare account (free). Sign up for an openrouteservice API key (free). |
+| Before Phase 4 | Request the Falchi 2016 atlas download (GFZ form, non-commercial). |
+| Any time (optional, high value) | Email Aurorasaurus asking to use their historical reports for calibration. Email GFZ about reuse terms for the forecast files. I can draft both. |
+| Before using the OSRM fallback | Email the FOSSGIS routing operators (draft provided on request). |
+
+## Phase 1 — Product foundation
+
+**Goal:** a beautiful, installable map-first PWA that already tells the truth. It runs the real
+`m0` engine on **recorded real data**: NOAA, GFZ and Open-Meteo responses captured during
+development, stored as dated fixtures, and shown in the UI with a permanent "Recorded data from
+<date> — not live" banner. Nothing invented.
+
+- npm-workspaces monorepo, strict TS, ESLint import boundaries, Vitest, Playwright.
+- `packages/core`: types, `m0` config, astro, `kpReq-v0`, pairing, sensitivity range (with climatological members
+  as "unavailable", which lowers confidence instead of inventing a base rate), window, states,
+  confidence, explanations. Fully unit-tested.
+- `apps/web`:
+  - design tokens and custom dark map style;
+  - MapLibre map; the bottom sheet with three fixed detents; preferences (start point, max drive,
+    thresholds);
+  - markers; briefing with the timeline strip; app states (Quiet, Developing, Opportunity,
+    Stale, Can't tell);
+  - PWA manifest + service worker; safe areas.
+- **Destinations for Phase 1:** a seed list of ~25–40 real Ontario sites extracted from OSM with
+  their source links and honest access labels. These are not yet the Phase 4 pipeline output.
+- **Drive times for Phase 1:** a straight-line estimate, clearly labelled "straight-line estimate".
+
+**Gate:** builds; all tests pass; Playwright e2e on an iPhone viewport (detents, marker → briefing,
+stale banner, no layout shift); you try it on your phone via the local network.
+
+## Phase 2 — Data integration
+
+- **Opens with a spike:** a Worker on Cloudflare Free running a real space-weather tick and weather
+  tick. Measure CPU ms, payload sizes and bundle size. Choose the hosting path per
+  TECHNICAL_ARCHITECTURE §2.
+- Provider adapters with zod schemas and recorded fixtures: SWPC (Kp forecast, Kp 1m, rtsw,
+  alerts), GFZ (Kp and Hp30 ensembles), Open-Meteo (forecast with POST batching and the rate
+  shaper).
+- Bundle builder; `/v1/bundle`, `/v1/status`; KV and D1 migrations; ingest-run provenance; R2
+  archive (if R2 is free without a card).
+- ORS proxy: matrix and route, per-cell cache, budget guard. Straight-line fallback.
+- Freshness end-to-end: soft/hard limits, stale UI, offline behaviour.
+
+**Gate:** live data on the phone with correct ages; deliberately broken providers produce Can't
+tell, never a number; CPU and write budgets measured and recorded in the knowledge base.
+
+## Phase 3 — Forecasting engine hardening
+
+- Source and verify boundary-model coefficients (Starkov 1994 / Carbary 2005), build `kpReq-v1`
+  with the viewing geometry, compare it against `v0` and Case et al. 2016, and record the decision.
+  **"Strong" and "Exceptional" states stay disabled until this lands.**
+- Climatological scenario sets: historical activity trajectories from GFZ definitive Kp (CC BY 4.0) and
+  clear-sky climatology per site from Open-Meteo historical data.
+- ECMWF ENS shortlist path; the model-disagreement detector; "What could go wrong" text.
+- **Forecast logging live:** shown, alerted and systematic evaluations into `evaluations`.
+
+**Gate:** method doc updated to `m1`; property tests (monotonicity: more cloud never raises the
+chance; later arrival never adds pre-arrival minutes); logging verified in D1.
+
+## Phase 4 — Destination discovery
+
+- Python pipeline: Geofabrik Ontario → candidates. Hard safety excludes; CPCAD and Ontario parks
+  per-site night-access status (verified per park or "unknown — check"), never inferred from park type alone; access labels; light pollution (Falchi); water-to-north score; merging; clustering
+  into ≤ 300 forecast sites; 2° tiles; ODbL notice. Monthly rebuild.
+- AACGM 1° lookup grid.
+- Matrix-derived approximate drive-time area (144 ring samples), labelled "approximate".
+- "Dark, no known public place to stop" gap layer.
+
+**Gate:** a manual spot-check of 30 random candidates against satellite imagery and park pages;
+zero private or closed-at-night sites ranked first in the spot-check.
+
+## Phase 5 — Trip experience
+
+- Expedition mode: route (ORS geometry), leave-by countdown, window outlook, temperature and wind
+  chill, clothing and safety guidance, red-light mode, Wake Lock (iOS 18.4+), where-to-look
+  compass, OVATION nowcast once near the site.
+- Alerts: device registration, prefs sync, alert-tick, VAPID/WebCrypto push, declarative payloads,
+  hysteresis, quiet hours, daily cap, "alerts healthy" status.
+- Re-evaluation every 10 min during a trip; deterioration notices; reroute rules.
+- Outcome reports (eye / camera / none / clouded out).
+
+**Gate:** a real iPhone install receives a test alert; the expedition flow is walked end-to-end; a
+privacy review shows no raw coordinates server-side.
+
+## Phase 6 — Verification and calibration infrastructure
+
+- `packages/verification`: Brier, BSS, log loss, reliability bins, ROC AUC, bootstrap CIs.
+- Nightly jobs: activity exceedance vs GFZ definitive Hp30, and sky clear fraction vs
+  historical/analysis cloud. Both need **no users**, so they are possible weeks after Phase 3
+  logging starts.
+- A reliability-diagram page (internal) per component, lead bin and region.
+- The pre-registered "Calibrated" switch (methodology §12.3), per component first.
+
+**Gate:** the first component reliability report from real logged forecasts, with whatever sample
+size exists stated plainly.
+
+## What can be done now vs later
+
+| Capability | Now ($0) | Needs data/time | Needs money |
+|---|---|---|---|
+| Live activity + cloud + darkness scenarios, arrival-aware windows, states | ✅ | | |
+| Experimental sighting chance with range | ✅ | | |
+| Calibrated activity component | | Weeks to months of logs + GFZ truth | |
+| Calibrated sky component | | Weeks to months of logs + analysis cloud | |
+| Calibrated end-to-end naked-eye probability | | **Years** of outcome reports (or Aurorasaurus data, if permitted) | |
+| Exact 1–6 h isochrones | | | Self-hosted routing server |
+| Commercial use | | | Open-Meteo paid plan or ECCC; light-pollution model swap |
+| Alert loop CPU headroom | Probably (spike decides) | | Workers Paid ~$5/month if the spike fails |
+| Tree-aware horizons | | Canopy data / user reports | |

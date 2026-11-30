@@ -1,0 +1,33 @@
+{
+  "name": "@aurora/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "npm --prefix ../.. run bundles",
+    "dev": "vite",
+    "predev:lan": "npm --prefix ../.. run bundles",
+    "dev:lan": "vite --host 0.0.0.0 --port 5173 --strictPort",
+    "prebuild": "npm --prefix ../.. run bundles",
+    "build": "tsc -p tsconfig.json && vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "preview": "vite preview",
+    "pree2e": "npm --prefix ../.. run bundles",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@aurora/core": "*",
+    "maplibre-gl": "6.20.0",
+    "motion": "14.14.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/geojson": "7946.0.16",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0"
+  }
+}

@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env*
+!.env.example
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+pipelines/**/.venv/
+pipelines/**/data/raw/
+
+# Generated from data/raw by `npm run bundles` (runs automatically before dev, build, test and e2e).
+data/bundles/
+
+# Raw captures not used by any build or test (kept locally only; see data/README.md).
+data/raw/recorded-20261130T0300Z/gfz-hp30-ensemble.json
+data/raw/recorded-20261130T0300Z/gfz-kp-recent.json
+data/raw/recorded-20261130T0300Z/om-meta-cmc_gem_gdps.json
+data/raw/recorded-20261130T0300Z/swpc-kp-observed.json

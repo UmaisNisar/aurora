@@ -1,0 +1,59 @@
+/* Expedition mode: a different register. Near-black, large type, minimal chrome (UX_DESIGN section 5). */
+.exp {
+  position: fixed; inset: 0; z-index: 60; isolation: isolate;
+  background: #000; color: var(--ink-hi); outline: none;
+}
+.exp__scroll {
+  height: 100%; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(var(--safe-top) + 8px) var(--gutter) calc(32px + var(--safe-bottom));
+}
+.exp--red .exp__scroll { filter: grayscale(1) contrast(1.15); }
+/* Multiply with deep red keeps only the red channel: everything becomes red on black. */
+.exp__redfilter { position: fixed; inset: 0; z-index: 1; background: #d40000; mix-blend-mode: multiply; pointer-events: none; }
+
+.exp__bar { height: var(--hit); display: flex; align-items: center; justify-content: space-between; }
+.exp__pass { font-size: var(--fs-sub); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--signal-amber); }
+.xbtn { min-width: var(--hit); height: var(--hit); padding: 0 16px; border: 1px solid #2a3348; border-radius: 22px; background: #0b0f18; font-size: var(--fs-sub); font-weight: 600; }
+.xbtn--primary { border-color: transparent; background: var(--aurora-green); color: #03140c; }
+
+.xhead { padding: 12px 0 8px; }
+.xeyebrow { margin: 0; font-size: var(--fs-foot); color: var(--ink-mid); text-transform: uppercase; letter-spacing: 0.06em; }
+.xhead h2 { margin: 4px 0 10px; font-size: 30px; line-height: 34px; }
+.xbig { margin: 0 0 6px; font-size: 22px; line-height: 28px; font-weight: 600; }
+.xbig--accent { color: var(--aurora-green); }
+.xclock { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 6px 6px 6px 14px; border-radius: 26px; background: #0b0f18; box-shadow: inset 0 0 0 1px var(--aurora-violet); font-size: var(--fs-sub); color: var(--aurora-violet); }
+
+.xblock { margin-top: 24px; }
+.xblock h3 { margin: 0 0 10px; font-size: var(--fs-foot); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-mid); }
+.xverdict { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.xsmall { margin: 6px 0 0; font-size: var(--fs-sub); line-height: 21px; color: var(--ink-mid); }
+.xmissing { color: var(--ink-mid); font-style: italic; }
+.xblock .timeline { margin: 0; background: #0b0f18; }
+
+.xconds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.xcond { padding: 12px; border-radius: 14px; background: #0b0f18; font-size: var(--fs-sub); }
+.xcond h4 { margin: 0 0 8px; font-size: var(--fs-foot); color: var(--ink-hi); }
+.xcond p { margin: 0; color: var(--ink-mid); }
+.xcond dl { margin: 0; display: grid; gap: 8px; }
+.xcond dt { font-size: var(--fs-cap); color: var(--ink-mid); }
+.xcond dd { margin: 0; }
+
+.xcheck, .xlist { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-body); }
+.xcheck label { display: flex; gap: 12px; align-items: flex-start; min-height: var(--hit); padding: 10px 0; }
+.xcheck input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--aurora-green); }
+.xlist li { padding: 8px 0 8px 18px; position: relative; line-height: 23px; }
+.xlist li::before { content: ""; position: absolute; left: 2px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: var(--signal-amber); }
+
+.xsite { padding: 16px; border-radius: 18px; background: #0b0f18; }
+.xtoggle { display: flex; align-items: center; justify-content: space-between; min-height: var(--hit); font-size: var(--fs-body); font-weight: 600; }
+.xtoggle input { width: 48px; height: 28px; margin: 0; accent-color: #ff3b30; }
+.xlook { margin: 12px 0 0; font-size: 26px; line-height: 32px; font-weight: 700; }
+.xreport { margin: 18px 0 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.xreport legend { margin-bottom: 8px; font-size: var(--fs-headline); font-weight: 700; }
+.xreport__opt { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; border-radius: 14px; background: #121826; font-size: var(--fs-body); }
+.xreport__opt input { width: 22px; height: 22px; margin: 0; accent-color: var(--aurora-green); }
+.xreport .xsmall { min-height: 21px; }
+
+.xaccess .block { margin: 24px 0 0; }
+.xaccess .block__title { font-size: var(--fs-foot); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-mid); }
+.xaccess .access { background: #0b0f18; }

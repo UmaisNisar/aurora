@@ -1,0 +1,142 @@
+{
+ "entries": [
+  {
+   "key": "points",
+   "file": "points.json",
+   "url": "data/sites/seed-sites.json",
+   "requestBody": null,
+   "retrievedAt": "2026-11-30T03:03:39Z",
+   "status": 200,
+   "sha256": "bdd10d2d4884dd0d036914ec80eee36d5df33e19df20af2a3f8e6f4a261e65d1",
+   "bytes": 1484,
+   "headers": {}
+  },
+  {
+   "key": "gfz-kp-def",
+   "file": "gfz-kp-def.json",
+   "url": "https://kp.gfz.de/app/json/?start=2025-11-10T21:00:00Z&end=2025-11-13T10:00:00Z&index=Kp&status=def",
+   "requestBody": null,
+   "retrievedAt": "2026-11-30T03:03:39Z",
+   "status": 200,
+   "sha256": "14542c38ec5ee3b2e2266160c9ef3e00954aaab988ca50833ea777174050e98f",
+   "bytes": 814,
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "key": "gfz-hp30-def",
+   "file": "gfz-hp30-def.json",
+   "url": "https://kp.gfz.de/app/json/?start=2025-11-10T16:00:00Z&end=2025-11-11T22:00:00Z&index=Hp30&status=def",
+   "requestBody": null,
+   "retrievedAt": "2026-11-30T03:03:39Z",
+   "status": 200,
+   "sha256": "30f61c7a4000b2910cefc47ad7840ba365f41b1e1835bcefbb1143b7b0515af1",
+   "bytes": 1819,
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "key": "swpc-alerts-archive-202511",
+   "file": "swpc-alerts-archive-202511.html",
+   "url": "ftp://ftp.swpc.noaa.gov/pub/alerts/alerts_202511.html",
+   "requestBody": null,
+   "retrievedAt": "2026-11-30T03:03:40Z",
+   "status": 200,
+   "sha256": "71116b9aa29a1c8c3f0be3dc2e2c1c236d55413187bf3040e078f90a5fe842dd",
+   "bytes": 146270,
+   "headers": {}
+  },
+  {
+   "key": "om-ecmwf-run",
+   "file": "om-ecmwf-run.json",
+   "url": "https://single-runs-api.open-meteo.com/v1/forecast",
+   "requestBody": "latitude=44.3349%2C44.0499%2C44.1078%2C44.5172%2C44.5077%2C44.6114%2C45.2527%2C45.2267%2C43.2550%2C44.9413%2C44.6174%2C45.3450%2C45.9327%2C46.0149%2C44.5588%2C44.9179%2C46.4777%2C45.9856%2C45.9225%2C46.2052%2C47.0584%2C45.5774%2C45.3267%2C45.2522%2C45.0724%2C44.9115%2C43.8963%2C43.7352%2C44.0486%2C44.5585%2C45.0435&longitude=-79.3244%2C-78.7420%2C-78.9443%2C-80.0253%2C-80.2020%2C-80.5874%2C-81.6669%2C-81.5324%2C-81.8579%2C-79.5131%2C-79.4132%2C-80.0446%2C-80.5553%2C-81.4048%2C-77.1166%2C-76.9397%2C-80.9889%2C-81.9378%2C-82.4602%2C-79.3626%2C-79.7800%2C-78.4601%2C-79.2076%2C-78.8932%2C-77.8593%2C-77.2076%2C-77.2263%2C-80.3329%2C-80.0775%2C-78.2080%2C-78.5028&timezone=GMT&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cvisibility&models=ecmwf_ifs&run=2025-11-11T12%3A00&forecast_hours=47",
+   "retrievedAt": "2026-11-30T03:03:41Z",
+   "status": 200,
+   "sha256": "5a521902b8c07f6235a0e7e3da67909aee5ab3dd67efea4f5192e2569312de8a",
+   "bytes": 72982,
+   "headers": {
+    "x-ratelimit-cost": "31.0",
+    "x-ratelimit-remaining": "569.0",
+    "content-type": "application/json; charset=utf-8"
+   }
+  },
+  {
+   "key": "om-previous-runs",
+   "file": "om-previous-runs.json",
+   "url": "https://previous-runs-api.open-meteo.com/v1/forecast",
+   "requestBody": "latitude=44.3349%2C44.0499%2C44.1078%2C44.5172%2C44.5077%2C44.6114%2C45.2527%2C45.2267%2C43.2550%2C44.9413%2C44.6174%2C45.3450%2C45.9327%2C46.0149%2C44.5588%2C44.9179%2C46.4777%2C45.9856%2C45.9225%2C46.2052%2C47.0584%2C45.5774%2C45.3267%2C45.2522%2C45.0724%2C44.9115%2C43.8963%2C43.7352%2C44.0486%2C44.5585%2C45.0435&longitude=-79.3244%2C-78.7420%2C-78.9443%2C-80.0253%2C-80.2020%2C-80.5874%2C-81.6669%2C-81.5324%2C-81.8579%2C-79.5131%2C-79.4132%2C-80.0446%2C-80.5553%2C-81.4048%2C-77.1166%2C-76.9397%2C-80.9889%2C-81.9378%2C-82.4602%2C-79.3626%2C-79.7800%2C-78.4601%2C-79.2076%2C-78.8932%2C-77.8593%2C-77.2076%2C-77.2263%2C-80.3329%2C-80.0775%2C-78.2080%2C-78.5028&timezone=GMT&hourly=cloud_cover_previous_day1%2Ccloud_cover_previous_day2&models=gem_seamless%2Cgfs_seamless&start_date=2025-11-11&end_date=2025-11-13",
+   "retrievedAt": "2026-11-30T03:04:00Z",
+   "status": 200,
+   "sha256": "d2173d1452cb5a7b9f781f48b520ca88c91f6efc730b97b97778d6f7c13845a5",
+   "bytes": 91573,
+   "headers": {
+    "x-ratelimit-cost": "31.0",
+    "x-ratelimit-remaining": "538.0",
+    "content-type": "application/json; charset=utf-8"
+   }
+  },
+  {
+   "key": "om-era5",
+   "file": "om-era5.json",
+   "url": "https://archive-api.open-meteo.com/v1/archive",
+   "requestBody": "latitude=44.3349%2C44.0499%2C44.1078%2C44.5172%2C44.5077%2C44.6114%2C45.2527%2C45.2267%2C43.2550%2C44.9413%2C44.6174%2C45.3450%2C45.9327%2C46.0149%2C44.5588%2C44.9179%2C46.4777%2C45.9856%2C45.9225%2C46.2052%2C47.0584%2C45.5774%2C45.3267%2C45.2522%2C45.0724%2C44.9115%2C43.8963%2C43.7352%2C44.0486%2C44.5585%2C45.0435&longitude=-79.3244%2C-78.7420%2C-78.9443%2C-80.0253%2C-80.2020%2C-80.5874%2C-81.6669%2C-81.5324%2C-81.8579%2C-79.5131%2C-79.4132%2C-80.0446%2C-80.5553%2C-81.4048%2C-77.1166%2C-76.9397%2C-80.9889%2C-81.9378%2C-82.4602%2C-79.3626%2C-79.7800%2C-78.4601%2C-79.2076%2C-78.8932%2C-77.8593%2C-77.2076%2C-77.2263%2C-80.3329%2C-80.0775%2C-78.2080%2C-78.5028&timezone=GMT&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high&models=era5&start_date=2025-11-11&end_date=2025-11-13",
+   "retrievedAt": "2026-11-30T03:04:22Z",
+   "status": 200,
+   "sha256": "9a5d46179d2e77e29d82d92be8b9fc8e5a0bb60c389ef79b3efd7455bad03f3e",
+   "bytes": 80537,
+   "headers": {
+    "x-ratelimit-cost": "31.0",
+    "x-ratelimit-remaining": "507.0",
+    "content-type": "application/json; charset=utf-8"
+   }
+  },
+  {
+   "key": "om-clim-era5-2022",
+   "file": "om-clim-era5-2022.json",
+   "url": "https://archive-api.open-meteo.com/v1/archive",
+   "requestBody": "latitude=44.3349%2C44.0499%2C44.1078%2C44.5172%2C44.5077%2C44.6114%2C45.2527%2C45.2267%2C43.2550%2C44.9413%2C44.6174%2C45.3450%2C45.9327%2C46.0149%2C44.5588%2C44.9179%2C46.4777%2C45.9856%2C45.9225%2C46.2052%2C47.0584%2C45.5774%2C45.3267%2C45.2522%2C45.0724%2C44.9115%2C43.8963%2C43.7352%2C44.0486%2C44.5585%2C45.0435&longitude=-79.3244%2C-78.7420%2C-78.9443%2C-80.0253%2C-80.2020%2C-80.5874%2C-81.6669%2C-81.5324%2C-81.8579%2C-79.5131%2C-79.4132%2C-80.0446%2C-80.5553%2C-81.4048%2C-77.1166%2C-76.9397%2C-80.9889%2C-81.9378%2C-82.4602%2C-79.3626%2C-79.7800%2C-78.4601%2C-79.2076%2C-78.8932%2C-77.8593%2C-77.2076%2C-77.2263%2C-80.3329%2C-80.0775%2C-78.2080%2C-78.5028&timezone=GMT&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high&models=era5&start_date=2022-10-27&end_date=2022-11-28",
+   "retrievedAt": "2026-11-30T03:04:26Z",
+   "status": 200,
+   "sha256": "a44a82d3788ce28572d45bf6e5886f781082ec2a69a9cfbc892026550410e8ea",
+   "bytes": 742430,
+   "headers": {
+    "x-ratelimit-cost": "31.0",
+    "x-ratelimit-remaining": "476.0",
+    "content-type": "application/json; charset=utf-8"
+   }
+  },
+  {
+   "key": "om-clim-era5-2023",
+   "file": "om-clim-era5-2023.json",
+   "url": "https://archive-api.open-meteo.com/v1/archive",
+   "requestBody": "latitude=44.3349%2C44.0499%2C44.1078%2C44.5172%2C44.5077%2C44.6114%2C45.2527%2C45.2267%2C43.2550%2C44.9413%2C44.6174%2C45.3450%2C45.9327%2C46.0149%2C44.5588%2C44.9179%2C46.4777%2C45.9856%2C45.9225%2C46.2052%2C47.0584%2C45.5774%2C45.3267%2C45.2522%2C45.0724%2C44.9115%2C43.8963%2C43.7352%2C44.0486%2C44.5585%2C45.0435&longitude=-79.3244%2C-78.7420%2C-78.9443%2C-80.0253%2C-80.2020%2C-80.5874%2C-81.6669%2C-81.5324%2C-81.8579%2C-79.5131%2C-79.4132%2C-80.0446%2C-80.5553%2C-81.4048%2C-77.1166%2C-76.9397%2C-80.9889%2C-81.9378%2C-82.4602%2C-79.3626%2C-79.7800%2C-78.4601%2C-79.2076%2C-78.8932%2C-77.8593%2C-77.2076%2C-77.2263%2C-80.3329%2C-80.0775%2C-78.2080%2C-78.5028&timezone=GMT&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high&models=era5&start_date=2023-10-27&end_date=2023-11-28",
+   "retrievedAt": "2026-11-30T03:04:40Z",
+   "status": 200,
+   "sha256": "7fa69043faf7e84188217a8ce12254a254dbee397cfff8c381c566232486fd2a",
+   "bytes": 754199,
+   "headers": {
+    "x-ratelimit-cost": "31.0",
+    "x-ratelimit-remaining": "445.0",
+    "content-type": "application/json; charset=utf-8"
+   }
+  },
+  {
+   "key": "om-clim-era5-2024",
+   "file": "om-clim-era5-2024.json",
+   "url": "https://archive-api.open-meteo.com/v1/archive",
+   "requestBody": "latitude=44.3349%2C44.0499%2C44.1078%2C44.5172%2C44.5077%2C44.6114%2C45.2527%2C45.2267%2C43.2550%2C44.9413%2C44.6174%2C45.3450%2C45.9327%2C46.0149%2C44.5588%2C44.9179%2C46.4777%2C45.9856%2C45.9225%2C46.2052%2C47.0584%2C45.5774%2C45.3267%2C45.2522%2C45.0724%2C44.9115%2C43.8963%2C43.7352%2C44.0486%2C44.5585%2C45.0435&longitude=-79.3244%2C-78.7420%2C-78.9443%2C-80.0253%2C-80.2020%2C-80.5874%2C-81.6669%2C-81.5324%2C-81.8579%2C-79.5131%2C-79.4132%2C-80.0446%2C-80.5553%2C-81.4048%2C-77.1166%2C-76.9397%2C-80.9889%2C-81.9378%2C-82.4602%2C-79.3626%2C-79.7800%2C-78.4601%2C-79.2076%2C-78.8932%2C-77.8593%2C-77.2076%2C-77.2263%2C-80.3329%2C-80.0775%2C-78.2080%2C-78.5028&timezone=GMT&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high&models=era5&start_date=2024-10-27&end_date=2024-11-28",
+   "retrievedAt": "2026-11-30T03:04:43Z",
+   "status": 200,
+   "sha256": "4f677c23406884023a89164ebeb793b6e97abb8c6f7599d9252ada47cd29c649",
+   "bytes": 756348,
+   "headers": {
+    "x-ratelimit-cost": "31.0",
+    "x-ratelimit-remaining": "569.0",
+    "content-type": "application/json; charset=utf-8"
+   }
+  }
+ ]
+}

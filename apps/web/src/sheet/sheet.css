@@ -1,0 +1,64 @@
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  will-change: transform;
+}
+.sheet__header {
+  position: relative;
+  flex: none;
+  height: 152px;
+  padding: 22px var(--gutter) 0;
+  touch-action: none;
+  cursor: grab;
+}
+.sheet__grabber {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 96px;
+  height: var(--hit);
+  margin-left: -48px;
+  border: 0;
+  background: none;
+  border-radius: 12px;
+}
+.sheet__grabber::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 30px;
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--ink-low);
+}
+/* Flat, opaque content: no glass inside the sheet. */
+.sheet__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--night-1);
+  border-top: 0.5px solid var(--hairline);
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.sheet__body--scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+/* Fixed-size placeholder for empty, loading and error states inside the body. */
+.sheet-empty {
+  height: var(--sheet-half-body, 240px);
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  padding: 0 32px;
+  text-align: center;
+  color: var(--ink-mid);
+  font-size: var(--fs-sub);
+}
+.sheet-empty strong { color: var(--ink-hi); font-size: var(--fs-headline); font-weight: 600; }

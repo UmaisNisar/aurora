@@ -1,0 +1,907 @@
+{
+ "generatedAt": "2026-11-30T03:27:55Z",
+ "source": "OpenStreetMap via Overpass (ODbL 1.0)",
+ "overpassQueryUrl": "https://overpass-api.de/api/interpreter",
+ "sites": [
+  {
+   "id": "on-0001",
+   "name": "Sibbald Point Provincial Park boat launch",
+   "lat": 44.33489,
+   "lon": -79.32445,
+   "mlat": 53.105,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Ontario Parks gives Sibbald Point's day-use hours as 8 a.m. to 10 p.m., and only vehicles using the boat launch may park there.",
+    "sourceUrl": "https://blog.ontarioparks.ca/?p=47062",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/7884162917",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.319,
+    "2024-09-11": 53.29,
+    "2025-11-11": 53.193,
+    "2026-11-30": 53.105
+   }
+  },
+  {
+   "id": "on-0002",
+   "name": "Long Sault Conservation Area parking",
+   "lat": 44.04988,
+   "lon": -78.74202,
+   "mlat": 52.768,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "check-park-rules",
+    "note": "CLOCA's Long Sault page lists paid parking but gives no opening hours or night rules; check with CLOCA before a night visit.",
+    "sourceUrl": "https://cloca.com/long-sault",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/430803060",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 52.985,
+    "2024-09-11": 52.956,
+    "2025-11-11": 52.857,
+    "2026-11-30": 52.768
+   }
+  },
+  {
+   "id": "on-0003",
+   "name": "Port Perry boat launch (Lake Scugog)",
+   "lat": 44.10785,
+   "lon": -78.94429,
+   "mlat": 52.847,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "public-parking-hours-unknown",
+    "note": "Scugog says the Port Perry municipal ramp operates 24 hours a day, but its parking pass is for boat trailers and it does not say whether a car without a trailer may park at night.",
+    "sourceUrl": "https://forms.scugog.ca/Corporate-Services/Parking-Pass-for-Boat-Launches",
+    "checkedAt": "2026-11-30T03:05:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/916245839",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.062,
+    "2024-09-11": 53.034,
+    "2025-11-11": 52.935,
+    "2026-11-30": 52.847
+   }
+  },
+  {
+   "id": "on-0004",
+   "name": "Wasaga Beach Provincial Park, Beach Area 1 parking",
+   "lat": 44.5172,
+   "lon": -80.02534,
+   "mlat": 53.352,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Ontario Parks says Wasaga Beach is open 8 a.m. to 10 p.m. from late spring to early fall; no night hours are stated for other seasons.",
+    "sourceUrl": "https://blog.ontarioparks.ca/?p=62333",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/496538526",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.562,
+    "2024-09-11": 53.534,
+    "2025-11-11": 53.438,
+    "2026-11-30": 53.352
+   }
+  },
+  {
+   "id": "on-0005",
+   "name": "Sunset Point Beach, Collingwood",
+   "lat": 44.50766,
+   "lon": -80.20203,
+   "mlat": 53.36,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "public-parking-hours-unknown",
+    "note": "Collingwood lists seasonal paid parking at Sunset Point from 9 a.m. to 9 p.m. and no night closure was found; check posted signs.",
+    "sourceUrl": "https://collingwood.ca/node/237",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/1338012292",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.569,
+    "2024-09-11": 53.542,
+    "2025-11-11": 53.446,
+    "2026-11-30": 53.36
+   }
+  },
+  {
+   "id": "on-0006",
+   "name": "Elmer Hodgkinson Lookout, Meaford harbour",
+   "lat": 44.61139,
+   "lon": -80.58738,
+   "mlat": 53.496,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "unknown",
+    "note": "Meaford says park hours are seasonal and change in winter but gives no times for the harbour lookout; check posted signs.",
+    "sourceUrl": "https://www.meaford.ca/parks-trails/",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/1543131872",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.703,
+    "2024-09-11": 53.676,
+    "2025-11-11": 53.581,
+    "2026-11-30": 53.496
+   }
+  },
+  {
+   "id": "on-0007",
+   "name": "Tobermory public parking (Legion Street)",
+   "lat": 45.25273,
+   "lon": -81.66693,
+   "mlat": 54.201,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "A Northern Bruce Peninsula by-law bans parking in municipal lots from 2 a.m. to 6 a.m. every day of the year.",
+    "sourceUrl": "https://www.northbrucepeninsula.ca/media/a3hlwvwe/by-law-2026-07-traffic-and-parking.pdf",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/179317215",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 54.403,
+    "2024-09-11": 54.377,
+    "2025-11-11": 54.284,
+    "2026-11-30": 54.201
+   }
+  },
+  {
+   "id": "on-0008",
+   "name": "Bruce Peninsula National Park, Cyprus Lake parking P2",
+   "lat": 45.22674,
+   "lon": -81.53241,
+   "mlat": 54.165,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "permit-required",
+    "note": "Parks Canada requires a reserved parking permit for the Cyprus Lake area from May 1 to Oct 31 (latest slot ends 9 p.m.) and states no night rules for day visitors.",
+    "sourceUrl": "https://parks.canada.ca/pn-np/on/bruce/activ/emplacements-locations/parking",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/627946308",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 54.368,
+    "2024-09-11": 54.341,
+    "2025-11-11": 54.249,
+    "2026-11-30": 54.165
+   }
+  },
+  {
+   "id": "on-0011",
+   "name": "Pinery Provincial Park, Dunes Beach parking",
+   "lat": 43.25498,
+   "lon": -81.85791,
+   "mlat": 52.316,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Ontario Parks says Pinery's day use is open 8 a.m. to 10 p.m.",
+    "sourceUrl": "https://blog.ontarioparks.ca/?p=49302",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/346018280",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 52.516,
+    "2024-09-11": 52.49,
+    "2025-11-11": 52.398,
+    "2026-11-30": 52.316
+   }
+  },
+  {
+   "id": "on-0012",
+   "name": "Torrance Barrens Dark-Sky Preserve parking",
+   "lat": 44.9413,
+   "lon": -79.51313,
+   "mlat": 53.705,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "check-park-rules",
+    "note": "Ontario Parks' Torrance Barrens page states no hours or night-parking rules for this lot; check with Ontario Parks before going.",
+    "sourceUrl": "https://www.ontarioparks.ca/cr/torrancebarrensconservationreserve",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/964166459",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.917,
+    "2024-09-11": 53.889,
+    "2025-11-11": 53.792,
+    "2026-11-30": 53.705
+   }
+  },
+  {
+   "id": "on-0013",
+   "name": "Couchiching Beach Park, Orillia",
+   "lat": 44.61736,
+   "lon": -79.41319,
+   "mlat": 53.385,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "public-parking-hours-unknown",
+    "note": "Orillia says parking at Couchiching Beach Park is free, and bans parking in municipal lots from midnight to 7 a.m. (Nov 15 to Apr 15) without saying whether this lot counts.",
+    "sourceUrl": "https://www.orillia.ca/roads-and-environment/parking/",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/515410646",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.598,
+    "2024-09-11": 53.57,
+    "2025-11-11": 53.472,
+    "2026-11-30": 53.385
+   }
+  },
+  {
+   "id": "on-0014",
+   "name": "Waubuno Beach, Parry Sound",
+   "lat": 45.34502,
+   "lon": -80.04455,
+   "mlat": 54.144,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "public-parking-hours-unknown",
+    "note": "Parry Sound says Waubuno Beach has on-site parking but lists no hours or night rules.",
+    "sourceUrl": "https://www.parrysound.ca/explore-play/beaches-and-swimming/",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/356687550",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 54.354,
+    "2024-09-11": 54.326,
+    "2025-11-11": 54.231,
+    "2026-11-30": 54.144
+   }
+  },
+  {
+   "id": "on-0015",
+   "name": "Grundy Lake Provincial Park, Sunset Point lookout",
+   "lat": 45.93268,
+   "lon": -80.55525,
+   "mlat": 54.753,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "check-park-rules",
+    "note": "Ontario Parks lists Grundy Lake's 2026 season as May 8 to Oct 13 and gives no night or winter access rules for this lookout.",
+    "sourceUrl": "https://www.ontarioparks.ca/park/grundylake",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/7700769660",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 54.961,
+    "2024-09-11": 54.933,
+    "2025-11-11": 54.839,
+    "2026-11-30": 54.753
+   }
+  },
+  {
+   "id": "on-0016",
+   "name": "Killarney Provincial Park, George Lake Main Beach",
+   "lat": 46.01486,
+   "lon": -81.40478,
+   "mlat": 54.906,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "check-park-rules",
+    "note": "Ontario Parks mentions dark-sky viewing at Killarney but does not say whether day visitors may stay at George Lake after dark.",
+    "sourceUrl": "https://www.ontarioparks.ca/park/killarney/activities",
+    "checkedAt": "2026-11-30T02:56:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/468066184",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 55.109,
+    "2024-09-11": 55.082,
+    "2025-11-11": 54.989,
+    "2026-11-30": 54.906
+   }
+  },
+  {
+   "id": "on-0017",
+   "name": "Lennox & Addington Dark Sky Viewing Area parking",
+   "lat": 44.55882,
+   "lon": -77.11663,
+   "mlat": 53.059,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "verified-night-access",
+    "note": "The county's tourism site says the viewing area is open from dusk until dawn and admission is free.",
+    "sourceUrl": "https://naturallyla.ca/explore/dark-sky-viewing-area-lennox-addington",
+    "checkedAt": "2026-11-30T03:05:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/927821059",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.283,
+    "2024-09-11": 53.253,
+    "2025-11-11": 53.151,
+    "2026-11-30": 53.059
+   }
+  },
+  {
+   "id": "on-0018",
+   "name": "North Frontenac Astronomy Park parking",
+   "lat": 44.91786,
+   "lon": -76.93973,
+   "mlat": 53.382,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "verified-night-access",
+    "note": "North Frontenac Township says the Astronomy Park is open 24 hours a day, 365 days a year, with free parking; overnight camping is not allowed.",
+    "sourceUrl": "https://www.northfrontenac.com/en/open-for-business/north-frontenac-astronomy-park.aspx",
+    "checkedAt": "2026-11-30T03:05:00Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/974418302",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.606,
+    "2024-09-11": 53.576,
+    "2025-11-11": 53.474,
+    "2026-11-30": 53.382
+   }
+  },
+  {
+   "id": "on-0019",
+   "name": "Bell Park beach, Ramsey Lake, Sudbury",
+   "lat": 46.4777,
+   "lon": -80.98889,
+   "mlat": 55.312,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Greater Sudbury's parks by-law closes city parks from 11 p.m. to 6 a.m. and bans leaving a vehicle in a park parking area while closed, unless other hours are posted.",
+    "sourceUrl": "https://www.greatersudbury.ca/city-hall/bylaws/by-law-pdfs-en/c-by-law-2013-541/",
+    "checkedAt": "2026-11-30T02:59:30Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/relation/9712227",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 55.517,
+    "2024-09-11": 55.49,
+    "2025-11-11": 55.396,
+    "2026-11-30": 55.312
+   }
+  },
+  {
+   "id": "on-0020",
+   "name": "Low Island Beach, Little Current (Manitoulin)",
+   "lat": 45.98563,
+   "lon": -81.93782,
+   "mlat": 54.92,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "unknown",
+    "note": "Northeastern Manitoulin and the Islands lists Low Island Park's beach but gives no hours or night parking rules, and no parking is mapped here.",
+    "sourceUrl": "https://townofnemi.on.ca/p/parks-and-lookouts",
+    "checkedAt": "2026-11-30T02:59:15Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/1417648246",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 55.122,
+    "2024-09-11": 55.095,
+    "2025-11-11": 55.003,
+    "2026-11-30": 54.92
+   }
+  },
+  {
+   "id": "on-0021",
+   "name": "Gore Bay public beach (Manitoulin)",
+   "lat": 45.92246,
+   "lon": -82.4602,
+   "mlat": 54.899,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Gore Bay bans parking in Town parking areas from midnight to 8 a.m. between Nov 1 and Mar 31.",
+    "sourceUrl": "https://media-002-ca.cdn.govstack.com/gorebay-014-ca/media/sy4f315m/consolidated-parking-by-law.pdf",
+    "checkedAt": "2026-11-30T02:59:50Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/293290258",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 55.098,
+    "2024-09-11": 55.072,
+    "2025-11-11": 54.981,
+    "2026-11-30": 54.899
+   }
+  },
+  {
+   "id": "on-0022",
+   "name": "Lake Nipissing Lookout, Callander",
+   "lat": 46.20522,
+   "lon": -79.36257,
+   "mlat": 54.898,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Callander bans parking from 11 p.m. to 7 a.m. at municipal parks and parking lots; its page does not name this lookout.",
+    "sourceUrl": "https://mycallander.ca/en/visiting-us/parking-in-callander",
+    "checkedAt": "2026-11-30T03:03:20Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/12211925123",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 55.111,
+    "2024-09-11": 55.083,
+    "2025-11-11": 54.986,
+    "2026-11-30": 54.898
+   }
+  },
+  {
+   "id": "on-0023",
+   "name": "Temagami Lookout",
+   "lat": 47.05838,
+   "lon": -79.77998,
+   "mlat": 55.756,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "unknown",
+    "note": "No official rules for the Temagami lookout could be read (the town's pages refused access); check before you go.",
+    "sourceUrl": null,
+    "checkedAt": null,
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/11756349701",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 55.967,
+    "2024-09-11": 55.939,
+    "2025-11-11": 55.843,
+    "2026-11-30": 55.756
+   }
+  },
+  {
+   "id": "on-0024",
+   "name": "Algonquin Provincial Park, Lake of Two Rivers East Beach picnic area",
+   "lat": 45.57738,
+   "lon": -78.4601,
+   "mlat": 54.2,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "check-park-rules",
+    "note": "The Friends of Algonquin Park say daily vehicle permits are valid 7 a.m. to 10 p.m. and are needed to use picnic grounds; Ontario Parks' own rule for night visits here was not confirmed.",
+    "sourceUrl": "https://algonquinpark.on.ca/visit/general_park_info/fees-day-use.php",
+    "checkedAt": "2026-11-30T03:02:20Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/884712769",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 54.417,
+    "2024-09-11": 54.388,
+    "2025-11-11": 54.289,
+    "2026-11-30": 54.2
+   }
+  },
+  {
+   "id": "on-0025",
+   "name": "Lions Lookout, Huntsville",
+   "lat": 45.32675,
+   "lon": -79.20763,
+   "mlat": 54.042,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Huntsville's parks by-law bans leaving a vehicle parked in a park overnight between midnight and 6 a.m.",
+    "sourceUrl": "https://huntsvilleon.civicweb.net/document/16375",
+    "checkedAt": "2026-11-30T03:02:50Z",
+    "parking": "mapped",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/193823595",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 54.255,
+    "2024-09-11": 54.227,
+    "2025-11-11": 54.129,
+    "2026-11-30": 54.042
+   }
+  },
+  {
+   "id": "on-0026",
+   "name": "Dorset Scenic Lookout Tower",
+   "lat": 45.25218,
+   "lon": -78.89325,
+   "mlat": 53.936,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Algonquin Highlands says the Dorset tower is closed until Victoria Day weekend 2027 and closes by 6 p.m. in season.",
+    "sourceUrl": "https://www.algonquinhighlands.ca/dorset-lookout-tower.php",
+    "checkedAt": "2026-11-30T03:00:20Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/2944856296",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 54.151,
+    "2024-09-11": 54.123,
+    "2025-11-11": 54.025,
+    "2026-11-30": 53.936
+   }
+  },
+  {
+   "id": "on-0027",
+   "name": "Hawkwatch Platform, Eagle's Nest, Bancroft",
+   "lat": 45.07238,
+   "lon": -77.85927,
+   "mlat": 53.645,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "check-park-rules",
+    "note": "Bancroft lists Eagle's Nest Park as closed for the season and gives no night rules for the hawkwatch platform.",
+    "sourceUrl": "https://bancroft.hosted.civiclive.com/visiting/things_to_do_and_see_in_bancroft/visit_eagle_s_nest_park",
+    "checkedAt": "2026-11-30T03:00:45Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/11735204505",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.865,
+    "2024-09-11": 53.836,
+    "2025-11-11": 53.736,
+    "2026-11-30": 53.645
+   }
+  },
+  {
+   "id": "on-0028",
+   "name": "Tappings Landing boat launch, Mazinaw Lake",
+   "lat": 44.91155,
+   "lon": -77.20761,
+   "mlat": 53.41,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "unknown",
+    "note": "Who runs Tappings Landing, and whether it is inside Bon Echo Provincial Park, could not be confirmed; check before you go.",
+    "sourceUrl": "https://ontarioparks.ca/park/bonecho/facilities",
+    "checkedAt": "2026-11-30T03:00:45Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/720444194",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.633,
+    "2024-09-11": 53.604,
+    "2025-11-11": 53.502,
+    "2026-11-30": 53.41
+   }
+  },
+  {
+   "id": "on-0029",
+   "name": "Sandbanks Provincial Park, Outlet Beach",
+   "lat": 43.89628,
+   "lon": -77.22633,
+   "mlat": 52.437,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Ontario Parks says Sandbanks is open 8 a.m. to 10 p.m. in summer, with 2026 day use from April 24 to October 26.",
+    "sourceUrl": "https://blog.ontarioparks.ca/?p=50487",
+    "checkedAt": "2026-11-30T03:00:55Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/way/80311069",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 52.661,
+    "2024-09-11": 52.631,
+    "2025-11-11": 52.529,
+    "2026-11-30": 52.437
+   }
+  },
+  {
+   "id": "on-0030",
+   "name": "Belwood Lake boat launch",
+   "lat": 43.73517,
+   "lon": -80.33294,
+   "mlat": 52.636,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "The Grand River Conservation Authority says Belwood Lake is open to day visitors from dawn to dusk.",
+    "sourceUrl": "https://www.grandriver.ca/media/d25jdycz/2026_belwood_tear-off-map_final_web.pdf",
+    "checkedAt": "2026-11-30T03:01:10Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/1265568451",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 52.845,
+    "2024-09-11": 52.817,
+    "2025-11-11": 52.722,
+    "2026-11-30": 52.636
+   }
+  },
+  {
+   "id": "on-0031",
+   "name": "Mono Cliffs Provincial Park lookout (on a trail)",
+   "lat": 44.04858,
+   "lon": -80.07749,
+   "mlat": 52.91,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Ontario Parks says Mono Cliffs entry needs a time-slot permit, the latest listed slot ends at 8 p.m., and \"Access to the park outside the designated time slot is not permitted\" (the full-day permit states no hours). This lookout is on a trail, not at the parking lot.",
+    "sourceUrl": "https://blog.ontarioparks.ca/?p=33962",
+    "checkedAt": "2026-11-30T03:12:00Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/1445148198",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.12,
+    "2024-09-11": 53.092,
+    "2025-11-11": 52.996,
+    "2026-11-30": 52.91
+   }
+  },
+  {
+   "id": "on-0032",
+   "name": "Burleigh Falls boat launch (Kawarthas)",
+   "lat": 44.55851,
+   "lon": -78.20801,
+   "mlat": 53.194,
+   "horizonDeg": 5,
+   "openWaterNorth": false,
+   "bortleEst": null,
+   "access": {
+    "status": "check-park-rules",
+    "note": "Parks Canada says Trent-Severn sites are not maintained from Thanksgiving to Victoria Day; no night rules for this launch were found.",
+    "sourceUrl": "https://parks.canada.ca/lhn-nhs/on/trentsevern/securite-safety/saison-non-operationnelle-off-season",
+    "checkedAt": "2026-11-30T03:01:50Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/1340673541",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.412,
+    "2024-09-11": 53.383,
+    "2025-11-11": 53.284,
+    "2026-11-30": 53.194
+   }
+  },
+  {
+   "id": "on-0033",
+   "name": "Head Lake viewpoint, Haliburton",
+   "lat": 45.04346,
+   "lon": -78.50282,
+   "mlat": 53.693,
+   "horizonDeg": 3,
+   "openWaterNorth": true,
+   "bortleEst": null,
+   "access": {
+    "status": "posted-hours-closed-at-night",
+    "note": "Dysart et al says there is no overnight parking at Head Lake Park, without giving a closing time.",
+    "sourceUrl": "https://www.dysartetal.ca/explore-and-play/facility-rentals-and-locations/head-lake-park/",
+    "checkedAt": "2026-11-30T03:01:50Z",
+    "parking": "unknown",
+    "walkInMeters": null,
+    "winterCaveat": true
+   },
+   "sourceUrl": "https://www.openstreetmap.org/node/1383782134",
+   "flags": [
+    "seed-list"
+   ],
+   "mlatByDate": {
+    "2024-05-10": 53.91,
+    "2024-09-11": 53.881,
+    "2025-11-11": 53.782,
+    "2026-11-30": 53.693
+   }
+  }
+ ],
+ "mlatMethod": "AACGM-v2 (aacgmv2 2.7.1), geodetic to magnetic at 110 km; mlatByDate keyed by the bundle date"
+}

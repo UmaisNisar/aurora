@@ -1,0 +1,413 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-11-30T03:27:36Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 720444194,
+  "lat": 44.9115460,
+  "lon": -77.2076054,
+  "tags": {
+    "access": "yes",
+    "leisure": "slipway",
+    "name": "Tappings Landing Boat Launch",
+    "surface": "unpaved"
+  }
+},
+{
+  "type": "node",
+  "id": 884712769,
+  "lat": 45.5773847,
+  "lon": -78.4600959,
+  "tags": {
+    "name": "East Beach Picnic Area",
+    "source": "CanVec 6.0 - NRCan",
+    "tourism": "picnic_site"
+  }
+},
+{
+  "type": "node",
+  "id": 916245839,
+  "lat": 44.1078531,
+  "lon": -78.9442921,
+  "tags": {
+    "leisure": "slipway",
+    "source": "CanVec 6.0 - NRCan"
+  }
+},
+{
+  "type": "node",
+  "id": 1265568451,
+  "lat": 43.7351716,
+  "lon": -80.3329366,
+  "tags": {
+    "leisure": "slipway",
+    "name": "Belwood Lake Boat Launch"
+  }
+},
+{
+  "type": "node",
+  "id": 1340673541,
+  "lat": 44.5585143,
+  "lon": -78.2080111,
+  "tags": {
+    "leisure": "slipway"
+  }
+},
+{
+  "type": "node",
+  "id": 1383782134,
+  "lat": 45.0434616,
+  "lon": -78.5028239,
+  "tags": {
+    "direction": "330",
+    "source": "NRCan-CanVec-7.0",
+    "tourism": "viewpoint"
+  }
+},
+{
+  "type": "node",
+  "id": 1445148198,
+  "lat": 44.0485759,
+  "lon": -80.0774858,
+  "tags": {
+    "name": "Lookout Point",
+    "tourism": "viewpoint"
+  }
+},
+{
+  "type": "node",
+  "id": 2944856296,
+  "lat": 45.2521793,
+  "lon": -78.8932465,
+  "tags": {
+    "man_made": "tower",
+    "name": "Dorcet Lookout Tower",
+    "name:en": "Dorset Scenic Towe",
+    "source": "Site survey (2014-Jun)",
+    "tourism": "viewpoint",
+    "tower:type": "observation"
+  }
+},
+{
+  "type": "node",
+  "id": 7700769660,
+  "lat": 45.9326776,
+  "lon": -80.5552524,
+  "tags": {
+    "name": "Sunset Point",
+    "tourism": "viewpoint"
+  }
+},
+{
+  "type": "node",
+  "id": 7884162917,
+  "lat": 44.3348906,
+  "lon": -79.3244466,
+  "tags": {
+    "leisure": "slipway",
+    "name": "Sibbald Point Provincial Park Boat Launch"
+  }
+},
+{
+  "type": "node",
+  "id": 11735204505,
+  "lat": 45.0723770,
+  "lon": -77.8592731,
+  "tags": {
+    "name": "Hawkwatch Platform",
+    "tourism": "viewpoint"
+  }
+},
+{
+  "type": "node",
+  "id": 11756349701,
+  "lat": 47.0583778,
+  "lon": -79.7799802,
+  "tags": {
+    "direction": "300",
+    "name": "Temagami Lookout",
+    "tourism": "viewpoint"
+  }
+},
+{
+  "type": "node",
+  "id": 12211925123,
+  "lat": 46.2052153,
+  "lon": -79.3625661,
+  "tags": {
+    "name": "Lake Nipissing Lookout",
+    "tourism": "viewpoint"
+  }
+},
+{
+  "type": "way",
+  "id": 80311069,
+  "center": {
+    "lat": 43.8962828,
+    "lon": -77.2263340
+  },
+  "tags": {
+    "access": "yes",
+    "name": "Outlet Beach",
+    "natural": "beach",
+    "operator": "Ontario Parks",
+    "source": "CanVec 6.0 - NRCan",
+    "surface": "sand"
+  }
+},
+{
+  "type": "way",
+  "id": 179317215,
+  "center": {
+    "lat": 45.2527285,
+    "lon": -81.6669303
+  },
+  "tags": {
+    "amenity": "parking",
+    "fee": "no",
+    "name": "Free Public Parking (Legion St)",
+    "parking": "surface"
+  }
+},
+{
+  "type": "way",
+  "id": 193823595,
+  "center": {
+    "lat": 45.3267518,
+    "lon": -79.2076289
+  },
+  "tags": {
+    "amenity": "parking",
+    "name": "Lions Lookout",
+    "parking": "surface"
+  }
+},
+{
+  "type": "way",
+  "id": 293290258,
+  "center": {
+    "lat": 45.9224615,
+    "lon": -82.4601971
+  },
+  "tags": {
+    "name": "Gore Bay Public Swimming Beach",
+    "natural": "beach",
+    "note": "L dock and small pier for safe and accessible swimming Only designated swimming area in the town of Gore Bay",
+    "source": "local_knowledge"
+  }
+},
+{
+  "type": "way",
+  "id": 346018280,
+  "center": {
+    "lat": 43.2549830,
+    "lon": -81.8579149
+  },
+  "tags": {
+    "access": "permissive",
+    "amenity": "parking",
+    "fee": "no",
+    "name": "Dunes Beach Parking",
+    "park_ride": "no",
+    "parking": "surface",
+    "supervised": "no"
+  }
+},
+{
+  "type": "way",
+  "id": 356687550,
+  "center": {
+    "lat": 45.3450197,
+    "lon": -80.0445503
+  },
+  "tags": {
+    "lifeguard": "yes",
+    "name": "Waubuno Beach",
+    "natural": "beach",
+    "supervised": "yes",
+    "surface": "sand"
+  }
+},
+{
+  "type": "way",
+  "id": 430803060,
+  "center": {
+    "lat": 44.0498762,
+    "lon": -78.7420239
+  },
+  "tags": {
+    "amenity": "parking",
+    "charge": "$2/hr;$5 max",
+    "fee": "yes",
+    "operator": "Long Sault Conservation Area",
+    "parking": "surface",
+    "surface": "unpaved"
+  }
+},
+{
+  "type": "way",
+  "id": 468066184,
+  "center": {
+    "lat": 46.0148604,
+    "lon": -81.4047847
+  },
+  "tags": {
+    "name": "Main Beach",
+    "natural": "beach",
+    "surface": "sand"
+  }
+},
+{
+  "type": "way",
+  "id": 496538526,
+  "center": {
+    "lat": 44.5171957,
+    "lon": -80.0253359
+  },
+  "tags": {
+    "access": "yes",
+    "amenity": "parking",
+    "fee": "yes",
+    "operator": "Ontario Parks",
+    "operator:type": "government",
+    "parking": "surface",
+    "surface": "unpaved"
+  }
+},
+{
+  "type": "way",
+  "id": 515410646,
+  "center": {
+    "lat": 44.6173648,
+    "lon": -79.4131908
+  },
+  "tags": {
+    "natural": "beach",
+    "surface": "sand"
+  }
+},
+{
+  "type": "way",
+  "id": 627946308,
+  "center": {
+    "lat": 45.2267411,
+    "lon": -81.5324087
+  },
+  "tags": {
+    "access": "permit",
+    "amenity": "parking",
+    "charge": "33.25 CAD",
+    "fee": "yes",
+    "name": "P2",
+    "operator": "Parks Canada",
+    "operator:type": "government",
+    "parking": "surface",
+    "surface": "gravel"
+  }
+},
+{
+  "type": "way",
+  "id": 927821059,
+  "center": {
+    "lat": 44.5588249,
+    "lon": -77.1166291
+  },
+  "tags": {
+    "amenity": "parking"
+  }
+},
+{
+  "type": "way",
+  "id": 964166459,
+  "center": {
+    "lat": 44.9412972,
+    "lon": -79.5131345
+  },
+  "tags": {
+    "access": "yes",
+    "amenity": "parking",
+    "parking": "surface",
+    "surface": "unpaved"
+  }
+},
+{
+  "type": "way",
+  "id": 974418302,
+  "center": {
+    "lat": 44.9178592,
+    "lon": -76.9397340
+  },
+  "tags": {
+    "amenity": "parking",
+    "covered": "no",
+    "fee": "no",
+    "parking": "surface"
+  }
+},
+{
+  "type": "way",
+  "id": 1338012292,
+  "center": {
+    "lat": 44.5076564,
+    "lon": -80.2020341
+  },
+  "tags": {
+    "name": "Sunset Point Beach",
+    "natural": "beach",
+    "surface": "fine_gravel"
+  }
+},
+{
+  "type": "way",
+  "id": 1417648246,
+  "center": {
+    "lat": 45.9856335,
+    "lon": -81.9378237
+  },
+  "tags": {
+    "lifeguard": "no",
+    "name": "Low Island Beach",
+    "natural": "beach",
+    "supervised": "no",
+    "surface": "sand"
+  }
+},
+{
+  "type": "way",
+  "id": 1543131872,
+  "center": {
+    "lat": 44.6113913,
+    "lon": -80.5873759
+  },
+  "tags": {
+    "name": "Elmer Hodgkinson Lookout",
+    "tourism": "viewpoint"
+  }
+},
+{
+  "type": "relation",
+  "id": 9712227,
+  "center": {
+    "lat": 46.4777024,
+    "lon": -80.9888904
+  },
+  "tags": {
+    "leisure": "park",
+    "name": "Bell Park",
+    "natural": "beach",
+    "operator": "City of Greater Sudbury",
+    "operator:type": "government",
+    "operator:wikidata": "Q383434",
+    "type": "multipolygon",
+    "wikidata": "Q4883225"
+  }
+}
+
+  ]
+}
