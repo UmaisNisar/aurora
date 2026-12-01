@@ -128,3 +128,25 @@ describe('unreadable timestamps', () => {
     expect(e.p).toBeNull();
   });
 });
+
+describe('routed drive times (evaluate opts.drive)', () => {
+  const routed = (minutes: number) => ({ minutes, method: 'routing' as const, label: `${minutes} min (openrouteservice)`, distanceKm: 0 });
+
+  it('uses the routed estimate when given, and straight-line when the router has no answer', () => {
+    const b = bundle();
+    const [first, second] = b.sites;
+    const r = evaluate(b, prefs(), now, { drive: (s) => (s.id === first!.id ? routed(7) : null) });
+    const all = [...r.ranked.map((e) => [e.siteId, e.drive] as const), ...r.outOfRange.map((o) => [o.siteId, o.drive] as const)];
+    expect(all.find(([id]) => id === first!.id)?.[1]).toMatchObject({ method: 'routing', minutes: 7 });
+    if (second) expect(all.find(([id]) => id === second.id)?.[1]).toEqual(straightLineDrive(prefs().origin, second));
+  });
+
+  it('a routed time beyond the maximum drive moves the site out of range; invalid minutes fall back', () => {
+    const b = bundle();
+    const id = b.sites[0]!.id;
+    const far = evaluate(b, prefs(), now, { drive: () => routed(prefs().maxDriveMin + 1) });
+    expect(far.outOfRange.some((o) => o.siteId === id && o.drive.method === 'routing')).toBe(true);
+    const bad = evaluate(b, prefs(), now, { drive: () => routed(Number.NaN) });
+    expect([...bad.ranked.map((e) => e.drive), ...bad.outOfRange.map((o) => o.drive)].every((d) => d.method === 'straight-line')).toBe(true);
+  });
+});

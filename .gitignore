@@ -20,3 +20,6 @@ data/raw/recorded-20261130T0300Z/gfz-hp30-ensemble.json
 data/raw/recorded-20261130T0300Z/gfz-kp-recent.json
 data/raw/recorded-20261130T0300Z/om-meta-cmc_gem_gdps.json
 data/raw/recorded-20261130T0300Z/swpc-kp-observed.json
+
+# Live snapshots fetched by `npm run bundle:live` (fresh provider responses; not committed).
+data/live/

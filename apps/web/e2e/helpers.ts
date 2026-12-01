@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
+import { captureFramed, captureSnapshot } from './live-fixture.ts';
+import { SNAPSHOT_CONTENT_TYPE } from '../../../packages/bundle/src/snapshot-codec.ts';
+import { SECTION_IDS } from '../../../packages/bundle/src/snapshot.ts';
 
 export const RECORDED = 'recorded-20261130T0300Z.json';
 export const MAY = 'replay-2024-05-10.json';
@@ -23,6 +26,23 @@ export const disclosure = (file: string) => (JSON.parse(readFileSync(new URL(fil
  */
 export async function isolate(page: Page): Promise<void> {
   await page.route('https://**', (route) => route.abort()); // the app's only external host is https
+  // The Aurora API answers "unavailable" unless a test mocks it (mockLive), so live falls back to the
+  // recorded entry. Only /v1 paths are routed, never the rest of the dev server.
+  await page.route('**/v1/**', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+}
+
+/**
+ * Serves the recorded capture as the server's live snapshots (registered after isolate, so it wins): framed
+ * as the Worker serves them, or in the legacy plain-JSON format the Worker stored before.
+ */
+export async function mockLive(page: Page, format: 'framed' | 'legacy' = 'framed'): Promise<void> {
+  const bodies = new Map(SECTION_IDS.map((s) => [s, format === 'framed' ? Buffer.from(captureFramed(s)) : JSON.stringify(captureSnapshot(s))]));
+  const contentType = format === 'framed' ? SNAPSHOT_CONTENT_TYPE : 'application/json';
+  await page.route('**/v1/snapshot/*', (route) => {
+    const section = new URL(route.request().url()).pathname.split('/').pop() as (typeof SECTION_IDS)[number];
+    const body = bodies.get(section);
+    return body ? route.fulfill({ status: 200, body, headers: { 'Content-Type': contentType, ETag: `"${section}-1"` } }) : route.fulfill({ status: 404 });
+  });
 }
 
 export interface SeedOptions {

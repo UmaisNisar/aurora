@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Runs on the phone (browser / Web Worker) and in Node. No Node types, so a `node:` import fails to compile.
+  "compilerOptions": { "lib": ["ES2023", "DOM"], "types": [] },
+  "include": ["src"]
+}

@@ -310,12 +310,21 @@ function evaluateSiteWith(sh: Shared, bundle: Bundle, site: Site, drive: DriveEs
   };
 }
 
-export function evaluate(bundle: Bundle, prefs: TripPrefs, now: Date): EvaluationResult {
+export interface EvaluateOptions {
+  /**
+   * Routed drive time for a site (method 'routing', labelled with its provider), or null to use the
+   * straight-line estimate. Routing never replaces a missing answer with an invented one.
+   */
+  drive?: (site: Site) => DriveEstimate | null;
+}
+
+export function evaluate(bundle: Bundle, prefs: TripPrefs, now: Date, opts: EvaluateOptions = {}): EvaluationResult {
   const sh = shared(bundle, prefs, now.getTime());
   const inRange: SiteEvaluation[] = [];
   const outOfRange: EvaluationResult['outOfRange'] = [];
   for (const site of bundle.sites) {
-    const drive = straightLineDrive(prefs.origin, site);
+    const routed = opts.drive?.(site) ?? null;
+    const drive = routed && Number.isFinite(routed.minutes) && routed.minutes >= 0 ? routed : straightLineDrive(prefs.origin, site);
     if (drive.minutes > prefs.maxDriveMin) outOfRange.push({ siteId: site.id, drive });
     else inRange.push(evaluateSiteWith(sh, bundle, site, drive, prefs, now));
   }

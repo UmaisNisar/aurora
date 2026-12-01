@@ -3,7 +3,7 @@
 export * from './types/index.ts';
 
 // Engine (method m0, policy-v0)
-export { evaluate, evaluateSite } from './engine/evaluate.ts';
+export { evaluate, evaluateSite, type EvaluateOptions } from './engine/evaluate.ts';
 export { M0, byLead, type M0Config } from './method/m0.ts';
 export { straightLineDrive, roundToCell, haversineKm, formatDuration } from './geo/index.ts';
 export { darkClass, moonClass } from './astro/index.ts';

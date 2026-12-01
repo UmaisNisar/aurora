@@ -11,6 +11,7 @@
   },
   "scripts": {
     "dev": "npm run dev -w @aurora/web",
+    "dev:worker": "npm run dev -w @aurora/worker",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
@@ -19,6 +20,7 @@
     "e2e": "npm run e2e -w @aurora/web",
     "probe": "tsx scripts/probe.ts",
     "bundles": "tsx scripts/build-bundle.ts",
+    "bundle:live": "tsx scripts/bundle-live.ts",
     "pretest": "npm run bundles",
     "dev:lan": "npm run dev:lan -w @aurora/web"
   },

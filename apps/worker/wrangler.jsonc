@@ -1,0 +1,30 @@
+// Cloudflare Workers Free. Bindings: static assets (the PWA) and one KV namespace. No D1, no R2.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "aurora",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*"]
+  },
+  "triggers": {
+    // One section per invocation (Workers Free: 10 ms CPU each); dispatched by time in src/scheduled.ts (CRONS).
+    // space every 10 min; sky hourly at :05 and ens at :25; clim1/clim2/clim3 at 03:35/04:35/05:35 UTC (one ERA5 year each).
+    // Uses 3 of the account's 5 cron triggers.
+    "crons": ["*/10 * * * *", "5,25 * * * *", "35 3,4,5 * * *"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "AURORA_KV",
+      // Namespace "AURORA_KV", created 2026-11-30 with `wrangler kv namespace create AURORA_KV`. Not a secret: it
+      // only works with this account's credentials. Local `wrangler dev` uses a simulated namespace instead.
+      "id": "98af7291e4164ac7bbf6de44299447bc"
+    }
+  ],
+  // Keep only the Worker's own console lines (no client data). Per-request invocation logs are off: they would
+  // store request metadata for every visitor. CPU per invocation comes from `wrangler tail` and Workers Analytics.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}

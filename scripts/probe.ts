@@ -1,16 +1,18 @@
-// Developer tool: run the m0 engine on every bundle in data/bundles from Toronto (6 h max drive) and print a summary.
-// Usage: npm run probe
+// Developer tool: run the m0 engine from Toronto (6 h max drive) and print a summary.
+// Usage: npm run probe                         (every bundle in data/bundles)
+//        npm run probe -- data/live/live-bundle.json   (any bundle files)
 import { readFileSync } from 'node:fs';
 import { evaluate } from '../packages/core/src/index.ts';
 import type { Bundle, TripPrefs } from '../packages/core/src/index.ts';
-const idx = JSON.parse(readFileSync('data/bundles/index.json', 'utf8'));
-for (const e of idx) {
-  const b: Bundle = JSON.parse(readFileSync('data/bundles/' + e.file, 'utf8'));
+const args = process.argv.slice(2);
+const files = args.length ? args : (JSON.parse(readFileSync('data/bundles/index.json', 'utf8')) as { file: string }[]).map((e) => 'data/bundles/' + e.file);
+for (const path of files) {
+  const b: Bundle = JSON.parse(readFileSync(path, 'utf8'));
   const prefs: TripPrefs = { origin: { lat: 43.6532, lon: -79.3832 }, originLabel: 'Toronto', maxDriveMin: 360, minState: 'promising', minPct: null, minWindowMin: 45, earliestDeparture: null, latestLocalHour: null, timeZone: 'America/Toronto' };
   const t0 = performance.now();
   const r = evaluate(b, prefs, new Date(b.referenceNow));
   const ms = (performance.now() - t0).toFixed(0);
-  console.log(`\n=== ${e.file} [${b.mode}] now=${b.referenceNow} → app=${r.appState} (${ms} ms) :: ${r.headline}`);
+  console.log(`\n=== ${path.split('/').at(-1)} [${b.mode}] now=${b.referenceNow} → app=${r.appState} (${ms} ms) :: ${r.headline}`);
   const fmt = (x: number | null) => x == null ? '—' : Math.round(x * 100) + '%';
   for (const s of r.ranked.slice(0, 8)) {
     const site = b.sites.find(x => x.id === s.siteId)!;

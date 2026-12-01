@@ -19,7 +19,11 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  * On 429 it waits for the provider's reset (Retry-After, or Open-Meteo's X-RateLimit-Reset) and retries.
  */
 export async function fetchRaw(url: string, opts: FetchOptions = {}): Promise<RawResponse> {
-  if (url.startsWith('ftp://')) return fetchFtp(url, opts.timeoutMs ?? 120_000);
+  // fetch() has no FTP, and this module must stay importable in a browser or Worker (no node: imports).
+  // SWPC's FTP-only archives are fetched by Node scripts through scripts/lib/fetch-node.ts.
+  if (url.startsWith('ftp://')) {
+    return { url, requestBody: null, status: 0, retrievedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), headers: {}, body: 'ftp:// is not supported by fetchRaw; use fetchRawNode (scripts/lib/fetch-node.ts)' };
+  }
   const { form, retries = 3, maxWaitMs = 600_000, timeoutMs = 120_000, fetchImpl = fetch, sleep = defaultSleep } = opts;
   const requestBody = form ? new URLSearchParams(form).toString() : null;
   let waited = 0;
@@ -51,17 +55,6 @@ export async function fetchRaw(url: string, opts: FetchOptions = {}): Promise<Ra
     }
     return { url, requestBody, status: res.status, retrievedAt, headers, body };
   }
-}
-
-/** Node's fetch has no FTP; SWPC's archives are FTP-only, so use the system curl (status 200 or 0). */
-async function fetchFtp(url: string, timeoutMs: number): Promise<RawResponse> {
-  const { execFile } = await import('node:child_process');
-  const retrievedAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-  return new Promise((resolve) => {
-    execFile('curl', ['-sS', '-m', String(Math.round(timeoutMs / 1000)), url], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) =>
-      resolve({ url, requestBody: null, status: err ? 0 : 200, retrievedAt, headers: {}, body: err ? `curl failed: ${stderr.trim()}` : stdout }),
-    );
-  });
 }
 
 /** Wait time after a 429: Retry-After seconds, else until X-RateLimit-Reset (epoch s), else 61 s. */

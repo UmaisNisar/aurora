@@ -1,0 +1,8 @@
+# Cloudflare Workers Static Assets: headers for every static file (not the Worker's /v1 responses).
+# no-referrer: map-tile and other third-party requests carry no Referer from this app.
+# geolocation=(self): only this origin may ask for location; it is used on the device and never sent.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()

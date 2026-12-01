@@ -40,6 +40,45 @@ So the system splits in two:
  Alerts: alert-tick (*/10) ─► engine per subscribed device ─► dedupe/hysteresis ─► Web Push
 ```
 
+### Revision in Phase 2 (2026-11-30): the server stores raw responses, the phone builds the bundle
+
+Measured before any Phase 2 code (see `.claude/plans/2026-11-30-phase-2-data-integration.md`):
+- building the recorded bundle took **~2.4 s** in Node (mostly one fixable hot spot), and the bundle
+  was **1.6 MB** of JSON, against an estimate of 150–300 KB gzipped;
+- Workers Free allows **10 ms of CPU** per invocation, so even an optimised build won't fit
+  reliably.
+
+So the scheduled job **fetches provider responses and stores them verbatim** as six section
+snapshots (contract in `packages/bundle/src/snapshot.ts`):
+- `space` every 10 min;
+- `sky` hourly;
+- `ens` hourly, downloaded only when a new ECMWF run appears;
+- `clim1`–`clim3` daily, one ERA5 year each. This needs almost no CPU, keeps exact provenance, and
+runs on any host. The phone builds the bundle with the **same pure builder** (`packages/bundle`) that
+makes the recorded and replay bundles, then runs the engine as before. API usage still scales with
+sites, not users.
+
+**Measured on Cloudflare after deploying (2026-11-30):** even storing responses verbatim went over the
+limit at first: 18–50 ms per run. The fix:
+- snapshots are stored and served as framed bytes (a magic line, a JSON header with each body's byte
+  length, then the bodies untouched; `packages/bundle/src/snapshot-codec.ts`);
+- bodies are read with one native call instead of a chunk loop;
+- each section runs in its own invocation. The crons (UTC) are space `*/10 * * * *`, sky and ens
+  `5,25 * * * *` (sky at :05, ens at :25), and clim `35 3,4,5 * * *` (one year per hour).
+
+Measured over several runs each (2026-11-30 to 12-01):
+- space 4.0–7.6 ms of CPU;
+- sky 4.0–7.1 ms, but 11.7 in two of its four regular :05 runs (cause unknown);
+- ens 4.6–6.3 ms, including a genuinely new ECMWF run (6.3);
+- one clim year 4.5–6.9 ms.
+
+That is close to the ~4–6 ms floor every run has. The phone decodes the framed format and still reads the
+older JSON one. Details: `.claude/knowledge/environment/cloudflare-workers-cpu.md`.
+
+**Cost of this choice:** the server-side alert loop (§8, Phase 5) needs compute that Workers Free
+can't give. It will be decided in Phase 5 (GitHub Actions or another free batch runner). D1 and R2
+are not used in Phase 2; KV holds the snapshots.
+
 ## 2. Stack
 
 | Concern | Choice (version at 2026-11-29) | Why | Rejected |
@@ -177,7 +216,8 @@ through `GET /v1/sky-ensemble?sites=…` (server-cached for 6 h).
 
 ## 7. Drive times and routing
 
-- The device rounds its origin to a **0.05° cell** (~4–5 km). Only the cell centre is sent.
+- The device rounds its origin to the **nearest 0.05° grid point** (~4–5 km, core `roundToCell`). Only
+  that point is sent, and only when the user turns on "Road drive times" (off by default).
 - `GET /v1/drive-times?cell=…&set=<candidateSetVersion>`: the Worker checks D1 for the cell. On a
   miss, it calls the **ORS matrix** once (≤ 3,500 elements: candidates in the straight-line
   prefilter plus 144 ring samples for the approximate drive-time area), stores the result for 30 days

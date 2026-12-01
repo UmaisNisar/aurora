@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# Recorded provider responses: keep the exact bytes (manifests hold their sha256).
+data/raw/** -text
+packages/providers/src/fixtures/** -text

@@ -1,7 +1,7 @@
 // End-to-end on an iPhone-sized viewport (393×852 @3x, touch) against the Vite dev server and the real
 // recorded/replay bundles. Every wait is on a real condition (locators, expect.poll); no fixed sleeps.
 import { expect, test, type Page } from '@playwright/test';
-import { MAY, RECORDED, TOP, TORONTO, banner, disclosure, expectSheetTop, grabber, indexEntry, isolate, seed, sheet, type SeedOptions } from './helpers.ts';
+import { MAY, RECORDED, TOP, TORONTO, banner, disclosure, expectSheetTop, grabber, indexEntry, isolate, mockLive, seed, sheet, type SeedOptions } from './helpers.ts';
 
 const RANGE = /\d+–\d+%/;
 const POINT = /~\d+%|<5%/;
@@ -31,11 +31,43 @@ test('first load: recorded banner, Quiet pill, calm collapsed message', async ({
   // Only the start point is stored: every other preference (drive, highlight state...) is the real default.
   await open(page, undefined, { defaults: true });
   expect(await page.evaluate(() => localStorage.getItem('aurora.prefs.v1'))).not.toContain('minState');
+  // isolate() makes the Aurora server answer 503, so live falls back to recorded data and says why.
+  await expect(banner(page)).toContainText('Live unavailable');
   await expect(banner(page)).toContainText(indexEntry(RECORDED).label);
   await expect(banner(page)).toContainText('RECORDED');
   await expect(page.locator('.pill__state')).toHaveText('Quiet');
   await expect(collapsed(page)).toContainText('Nothing worth a trip tonight');
   await expectSheetTop(page, TOP.collapsed);
+});
+
+test('live from snapshots in the legacy JSON format: still read, Live is shown', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-30T03:11:26Z'));
+  await isolate(page);
+  await mockLive(page, 'legacy');
+  await seed(page, undefined, { defaults: true });
+  await page.goto('/');
+  await expect(page.locator('.pill__detail')).toHaveText('Live · data from 10:00 PM');
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test('live: server snapshots are built on the device; Live is first and chosen, with no "not live" banner', async ({ page }) => {
+  // 10 minutes after the newest captured response, so the data is fresh. Timers keep running.
+  await page.clock.setFixedTime(new Date('2026-11-30T03:11:26Z'));
+  await isolate(page);
+  await mockLive(page);
+  await seed(page, undefined, { defaults: true });
+  await page.goto('/');
+  // The oldest live space/sky response (SWPC Kp forecast, 03:00:48Z), not the newest (ERA5 at 03:01:26Z).
+  await expect(page.locator('.pill__detail')).toHaveText('Live · data from 10:00 PM');
+  await expect(collapsed(page)).not.toHaveAttribute('aria-busy', 'true');
+  await expect(banner(page)).toHaveCount(0);
+  await page.locator('.pill').click();
+  const dialog = page.getByRole('dialog', { name: 'Data source' });
+  await expect(dialog.getByRole('radio').first()).toHaveAccessibleName(/^LIVE/);
+  await expect(dialog.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
+  // The isolate() mock answers /v1/status with 503: the panel says so in words.
+  await expect(dialog).toContainText("Couldn't reach the Aurora server for its status.");
+  await expect(dialog).toContainText(/no snapshot from the server|responses retrieved/);
 });
 
 test('source picker: May 2024 replay shows a Promising, Experimental verdict with a chance', async ({ page }) => {

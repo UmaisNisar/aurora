@@ -91,7 +91,7 @@ export function parseOpenMeteoMeta(raw: RawResponse, dataset: string): ProviderR
 }
 
 /** Form body for a multi-location POST. Open-Meteo bills every location, so callers keep batches ≤ 100. */
-export function omForm(points: { lat: number; lon: number }[], params: Record<string, string>): Record<string, string> {
+export function omForm(points: readonly { lat: number; lon: number }[], params: Record<string, string>): Record<string, string> {
   return {
     latitude: points.map((p) => p.lat.toFixed(4)).join(','),
     longitude: points.map((p) => p.lon.toFixed(4)).join(','),

@@ -39,7 +39,8 @@ def main(path: str, dates: list[str]) -> None:
         f"AACGM-v2 (aacgmv2 {aacgmv2.__version__}), geodetic to magnetic at {ALTITUDE_KM} km; "
         "mlatByDate keyed by the bundle date"
     )
-    with open(path, "w", encoding="utf-8") as f:
+    # newline="\n": LF on Windows too (text mode would write CRLF; .gitattributes keeps the repo LF).
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(seed, f, indent=1, ensure_ascii=False)
         f.write("\n")
     print(f"mlat written for {len(seed['sites'])} sites and dates {', '.join(dates)}")

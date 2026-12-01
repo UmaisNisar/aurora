@@ -69,7 +69,9 @@ describe('geo', () => {
     expect(formatDuration(120)).toBe('2 h');
   });
   it('rounds the origin to the centre of its 0.05° cell', () => {
-    expect(roundToCell({ lat: 43.6532, lon: -79.3832 })).toEqual({ lat: 43.675, lon: -79.375 });
+    expect(roundToCell({ lat: 43.6532, lon: -79.3832 })).toEqual({ lat: 43.65, lon: -79.4 });
+    expect(roundToCell({ lat: 44.374, lon: -79.326 })).toEqual({ lat: 44.35, lon: -79.35 });
+    expect(Object.is(roundToCell({ lat: -0.01, lon: 0.01 }).lat, 0)).toBe(true);
   });
 });
 

@@ -1,0 +1,44 @@
+// Section snapshots made from the committed recorded capture (data/raw/recorded-20261130T0300Z), exactly
+// as the server would store them. Shared by the live unit tests and the e2e /v1 mock, so neither needs
+// the network or the git-ignored data/live folder.
+import { readFileSync } from 'node:fs';
+import { encodeSnapshot } from '../../../packages/bundle/src/snapshot-codec.ts';
+import type { SectionId } from '../../../packages/bundle/src/snapshot.ts';
+
+type Section = SectionId;
+const CAPTURE = new URL('../../../data/raw/recorded-20261130T0300Z/', import.meta.url);
+/** Newest retrievedAt in the capture (om-clim-era5-2025). */
+export const CAPTURE_NEWEST = '2026-11-30T03:01:26Z';
+
+const SECTION_OF: [RegExp, Section][] = [
+  [/^(swpc-(kp-forecast|3day|alerts)|gfz-(kp-ensemble|hp30-recent))$/, 'space'],
+  [/^om-(meta-(?!ecmwf_ifs025_ensemble$)|forecast$)/, 'sky'],
+  [/^om-(meta-ecmwf_ifs025_ensemble|ensemble)$/, 'ens'],
+  // The capture's ERA5 years, oldest first, as the server's clim1–clim3.
+  [/^om-clim-era5-2023$/, 'clim1'],
+  [/^om-clim-era5-2024$/, 'clim2'],
+  [/^om-clim-era5-2025$/, 'clim3'],
+];
+
+interface ManifestEntry { key: string; file: string; url: string; requestBody: string | null; retrievedAt: string; status: number; headers: Record<string, string> }
+
+const sectionEntries = (section: Section) =>
+  (JSON.parse(readFileSync(new URL('manifest.json', CAPTURE), 'utf8')) as { entries: ManifestEntry[] }).entries
+    .filter((e) => SECTION_OF.find(([re]) => re.test(e.key))?.[1] === section);
+
+/** The legacy (plain JSON) form: the in-memory snapshot, bodies as text. */
+export function captureSnapshot(section: Section, fetchedAt = CAPTURE_NEWEST) {
+  return {
+    schema: 1 as const,
+    section,
+    fetchedAt,
+    entries: sectionEntries(section).map(({ file, ...e }) => ({ ...e, body: readFileSync(new URL(file, CAPTURE), 'utf8') })),
+    failures: [] as { key: string; reason: string; at: string }[],
+  };
+}
+
+/** The framed form the Worker stores and serves (text/plain), bodies as the captured files' exact bytes. */
+export function captureFramed(section: Section, fetchedAt = CAPTURE_NEWEST): Uint8Array {
+  const entries = sectionEntries(section).map(({ file, ...e }) => ({ ...e, body: new Uint8Array(readFileSync(new URL(file, CAPTURE))) }));
+  return encodeSnapshot({ section, fetchedAt, entries, failures: [] });
+}

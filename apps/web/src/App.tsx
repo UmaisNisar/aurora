@@ -12,7 +12,9 @@ import './components/components.css';
 import { useAppData } from './data/useAppData.ts';
 import { Expedition } from './expedition/Expedition.tsx';
 import { chanceDisplay } from './lib/chance.ts';
-import { formatDuration, formatTime, minutesBetween } from './lib/format.ts';
+import { formatDuration, formatTime } from './lib/format.ts';
+import { DRIVE_UNAVAILABLE, driveInUse, useDriveTimes } from './live/driveTimes.ts';
+import { liveLine } from './live/status.ts';
 import { ACCESS_TAG, ACCESS_TAG_SHORT, APP_STATE_META, REC_STATE_META, type ShellState } from './lib/states.ts';
 import { ConfirmStart } from './components/ConfirmStart.tsx';
 import { straightLineRadiusKm } from './map/geo.ts';
@@ -26,7 +28,10 @@ const MOOD: Record<AppState, MapMood> = { quiet: 'calm', monitoring: 'normal', d
 
 export function App() {
   const [prefs, setPrefs] = useState<PrefsState>(loadPrefs);
-  const { data, sources } = useAppData(prefs);
+  // Road drive times (opt-in): only an answer for the current cell reaches the engine.
+  const drive = useDriveTimes(prefs.origin, prefs.roadDriveTimes);
+  const { data, sources } = useAppData(prefs, drive.status === 'ready' ? drive.times : null);
+  const driveNote = drive.status === 'unavailable' ? DRIVE_UNAVAILABLE : drive.status === 'ready' ? driveInUse(drive.times) : drive.status === 'loading' ? 'Getting road drive times…' : '';
   const [detent, setDetent] = useState<Detent>('collapsed');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sort, setSort] = useState<DestinationSort>('best');
@@ -56,10 +61,10 @@ export function App() {
     setSelectedId(id);
     setDetent((d) => (d === 'full' ? 'full' : 'half'));
   }, []);
-  const chooseSource = (file: string) => {
+  const chooseSource = (key: string) => {
     setSelectedId(null);
     setExpeditionId(null);
-    sources.select(file);
+    sources.select(key);
   };
 
   const ready = data.status === 'ready' ? data : null;
@@ -116,8 +121,9 @@ export function App() {
   // Recorded/replay: the app's "now" is the bundle's reference time, so the pill shows that time as
   // now, and the data age is measured against it (not against the device clock).
   const pillDetail = bundle && mode !== 'live' ? `Now: ${formatTime(bundle.referenceNow, tz)} ${new Date(bundle.referenceNow).toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric', year: 'numeric' })}` : undefined;
-  // Recorded/replay data has no meaningful age (its "now" is fixed), so only live data shows one.
-  const pillAge = bundle && mode === 'live' ? minutesBetween(bundle.issuedAt, new Date().toISOString()) : null;
+  // Live: when the newest input was fetched. The pill keeps its fixed size; the text truncates.
+  const live = sources.live.status === 'ready' && mode === 'live' ? sources.live : null;
+  const liveDetail = live ? liveLine(live.notUpdating, navigator.onLine !== false, live.dataFrom ? formatTime(live.dataFrom, tz, 0, new Date(live.engineNowMs).toISOString()) : 'unknown time') : undefined;
   const selected = ready?.result.ranked.find((r) => r.siteId === selectedId) ?? null;
   const topInset = 112 + (mode && mode !== 'live' ? 40 : 0);
   const expedition = ready && expeditionId ? ready.result.ranked.find((r) => r.siteId === expeditionId) ?? null : null;
@@ -219,11 +225,11 @@ export function App() {
             setPicking(false);
           } : undefined}
         />
-        <StatusPill state={shell} ageMinutes={pillAge === null ? null : Math.max(0, pillAge)} detail={pillDetail} mode={mode} stale={shell === 'stale'} onClick={() => setPickerOpen(true)} />
+        <StatusPill state={shell} ageMinutes={null} detail={pillDetail ?? liveDetail} mode={mode} stale={shell === 'stale'} onClick={() => setPickerOpen(true)} />
         <RoundButton label="Preferences" className="round--prefs" onClick={() => setPrefsOpen(true)}>
           <Icon d={ICON_PREFS} />
         </RoundButton>
-        {bundle && <ModeBanner mode={bundle.mode} label={bundle.label} onClick={() => setPickerOpen(true)} />}
+        {bundle && <ModeBanner mode={bundle.mode} label={sources.liveFallback ? `Live unavailable · ${bundle.label}` : bundle.label} onClick={() => setPickerOpen(true)} />}
         {picking && (
           <div className="toast glass chrome" role="status">
             <span>Tap the map to set your start point</span>
@@ -244,6 +250,7 @@ export function App() {
             setPrefsOpen(false);
             setPicking(true);
           }}
+          driveNote={driveNote}
         />
         <ConfirmStart
           site={confirmId ? sitesById.get(confirmId) ?? null : null}
@@ -257,8 +264,11 @@ export function App() {
           open={pickerOpen}
           onClose={() => setPickerOpen(false)}
           index={sources.index}
-          selectedFile={sources.selected?.file ?? null}
+          selectedKey={sources.selectedKey}
           onSelect={chooseSource}
+          live={sources.live}
+          liveFallback={sources.liveFallback}
+          timeZone={tz}
           disclosure={bundle?.disclosure ?? null}
         />
       </div>

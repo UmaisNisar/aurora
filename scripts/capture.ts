@@ -3,80 +3,63 @@
 //   scripts/capture.ts replay <id|all>  → data/raw/<replay id>/
 //   scripts/capture.ts clim-kp          → data/raw/gfz-kp-definitive/ (shared activity climatology)
 // Keyless endpoints only. Open-Meteo usage is read from X-RateLimit-Cost and capped per run.
+// Live-equivalent requests come from sectionRequests (@aurora/bundle), the same list the server uses.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GFZ, OPEN_METEO, SKY_VARS, SWPC, fetchRaw, omForm, rateLimitInfo, type RawResponse } from '../packages/providers/src/index.ts';
-import { ECMWF_LAG_H, REPLAYS, SKY_CLIM, SLOTS, type ReplayDef } from './lib/config.ts';
-import { DAY, HOUR, SLOT_MS, analogShiftMs, isoZ, latestRunBefore, makeGrid } from './lib/grid.ts';
+import { climRequests, pointsFor, sectionRequests, type Point, type RequestSpec } from '../packages/bundle/src/index.ts';
+import { GFZ, OPEN_METEO, SKY_VARS, SWPC, omForm, rateLimitInfo, type RawResponse } from '../packages/providers/src/index.ts';
+import { ECMWF_LAG_H, REPLAYS, SLOTS, type ReplayDef } from './lib/config.ts';
+import { fetchRawNode } from './lib/fetch-node.ts';
+import { DAY, HOUR, SLOT_MS, isoZ, latestRunBefore, makeGrid } from './lib/grid.ts';
 import { RawStore } from './lib/raw-store.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const OM_BUDGET_PER_RUN = 1_200;
 let omUsed = 0;
 
-interface Point { id: string; lat: number; lon: number }
-const loadPoints = (): Point[] =>
-  (JSON.parse(readFileSync(join(ROOT, 'data/sites/seed-sites.json'), 'utf8')) as { sites: Point[] }).sites.map(({ id, lat, lon }) => ({ id, lat, lon }));
+const loadPoints = (): Point[] => pointsFor((JSON.parse(readFileSync(join(ROOT, 'data/sites/seed-sites.json'), 'utf8')) as { sites: Point[] }).sites);
 
 async function get(store: RawStore, key: string, url: string, ext = 'json'): Promise<RawResponse> {
-  const raw = await fetchRaw(url);
+  const raw = await fetchRawNode(url);
   store.save(key, raw, ext);
   console.log(`${raw.status} ${key} (${raw.body.length} B)`);
   return raw;
 }
 
 /** One Open-Meteo POST for all points (≤100). Stops the run before the per-run budget is exceeded. */
-async function om(store: RawStore, key: string, endpoint: string, points: Point[], params: Record<string, string>): Promise<void> {
-  if (omUsed + points.length * 6 > OM_BUDGET_PER_RUN) throw new Error(`Open-Meteo budget for this run reached (${omUsed} used)`);
-  const raw = await fetchRaw(endpoint, { form: omForm(points, params) });
-  store.save(key, raw);
+async function om(store: RawStore, spec: RequestSpec): Promise<void> {
+  if (omUsed + spec.estimatedCost > OM_BUDGET_PER_RUN) throw new Error(`Open-Meteo budget for this run reached (${omUsed} used)`);
+  const raw = await fetchRawNode(spec.url, { form: spec.form });
+  store.save(spec.key, raw);
   const { cost, remaining } = rateLimitInfo(raw.headers);
-  omUsed += cost ?? points.length;
-  console.log(`${raw.status} ${key} cost=${cost} remaining/min=${remaining} total=${omUsed.toFixed(1)}`);
+  omUsed += cost ?? spec.estimatedCost;
+  console.log(`${raw.status} ${spec.key} cost=${cost} remaining/min=${remaining} total=${omUsed.toFixed(1)}`);
   if (raw.status !== 200) console.log(`   ${raw.body.slice(0, 200)}`);
   if (remaining !== null && remaining < 200) await new Promise((r) => setTimeout(r, 61_000));
   else await new Promise((r) => setTimeout(r, 1_500));
 }
 
-const day = (ms: number) => isoZ(ms).slice(0, 10);
+/** A request from sectionRequests: Open-Meteo batches (with a form) go through the budget guard. */
+const fetchSpec = (store: RawStore, spec: RequestSpec) => (spec.form ? om(store, spec) : get(store, spec.key, spec.url, spec.url.endsWith('.txt') ? 'txt' : 'json'));
 
-/** ERA5 hourly cloud for ±window days around the slot start in each of the previous `yearsBack` years. */
-async function skyClimatology(store: RawStore, points: Point[], referenceNow: string) {
-  const g = makeGrid(referenceNow, SLOTS);
-  const year = new Date(g.slotStart).getUTCFullYear();
-  for (let y = year - SKY_CLIM.yearsBack; y < year; y++) {
-    const from = g.slotStart + analogShiftMs(g.slotStart, y, -SKY_CLIM.window);
-    const to = g.slotStart + analogShiftMs(g.slotStart, y, SKY_CLIM.window) + SLOTS * SLOT_MS;
-    await om(store, `om-clim-era5-${y}`, OPEN_METEO.archive, points, {
-      hourly: 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high',
-      models: 'era5',
-      start_date: day(from),
-      end_date: day(to),
-    });
-  }
-}
+const day = (ms: number) => isoZ(ms).slice(0, 10);
 
 async function captureRecorded() {
   const now = Date.now();
-  const stamp = `${isoZ(now).slice(0, 16).replace(/[-:]/g, '')}Z`;
+  const nowIso = isoZ(now);
+  const stamp = `${nowIso.slice(0, 16).replace(/[-:]/g, '')}Z`;
   const store = new RawStore(join(ROOT, 'data/raw', `recorded-${stamp}`));
   const points = loadPoints();
-  store.save('points', { url: 'data/sites/seed-sites.json', requestBody: null, status: 200, retrievedAt: isoZ(now), headers: {}, body: JSON.stringify(points) });
+  store.save('points', { url: 'data/sites/seed-sites.json', requestBody: null, status: 200, retrievedAt: nowIso, headers: {}, body: JSON.stringify(points) });
 
-  await get(store, 'swpc-kp-forecast', SWPC.kpForecast);
-  await get(store, 'swpc-3day', SWPC.threeDayForecast, 'txt');
+  for (const spec of sectionRequests('space', nowIso, points)) await fetchSpec(store, spec);
+  // Captured for later phases (nowcast, Phase 3); the builder does not read these.
   await get(store, 'swpc-kp-observed', SWPC.kpObserved);
-  await get(store, 'swpc-alerts', SWPC.alerts);
-  await get(store, 'gfz-kp-ensemble', GFZ.kpEnsemble);
   await get(store, 'gfz-hp30-ensemble', GFZ.hp30Ensemble);
-  await get(store, 'gfz-hp30-recent', GFZ.index('Hp30', isoZ(now - 30 * HOUR), isoZ(now)));
-  await get(store, 'gfz-kp-recent', GFZ.index('Kp', isoZ(now - 3 * DAY), isoZ(now)));
-  for (const ds of ['cmc_gem_hrdps', 'cmc_gem_gdps', 'ncep_hrrr_conus', 'ncep_gfs013', 'ecmwf_ifs025_ensemble']) {
-    await get(store, `om-meta-${ds}`, OPEN_METEO.meta(ds));
-  }
-  await om(store, 'om-forecast', OPEN_METEO.forecast, points, { hourly: SKY_VARS.join(','), models: 'gem_seamless,gfs_seamless', forecast_days: '3' });
-  await om(store, 'om-ensemble', OPEN_METEO.ensemble, points, { hourly: 'cloud_cover', models: 'ecmwf_ifs025', forecast_days: '3' });
-  await skyClimatology(store, points, isoZ(now));
+  await get(store, 'gfz-kp-recent', GFZ.index('Kp', isoZ(now - 3 * DAY), nowIso));
+  await get(store, 'om-meta-cmc_gem_gdps', OPEN_METEO.meta('cmc_gem_gdps'));
+  for (const spec of [...sectionRequests('sky', nowIso, points), ...sectionRequests('ens', nowIso, points)]) await fetchSpec(store, spec);
+  for (const spec of climRequests(nowIso, points)) await fetchSpec(store, spec);
   console.log(`done: ${store.dir} (Open-Meteo ${omUsed.toFixed(1)})`);
 }
 
@@ -95,15 +78,16 @@ async function captureReplay(def: ReplayDef) {
 
   const run = latestRunBefore(def.referenceNow, ECMWF_LAG_H);
   const hours = Math.ceil((end - Date.parse(`${run}:00Z`)) / HOUR) + 1;
-  await om(store, 'om-ecmwf-run', OPEN_METEO.singleRuns, points, { hourly: SKY_VARS.join(','), models: 'ecmwf_ifs', run, forecast_hours: String(hours) });
+  const batch = (key: string, url: string, params: Record<string, string>): RequestSpec => ({ key, url, form: omForm(points, params), estimatedCost: points.length * 6 });
+  await om(store, batch('om-ecmwf-run', OPEN_METEO.singleRuns, { hourly: SKY_VARS.join(','), models: 'ecmwf_ifs', run, forecast_hours: String(hours) }));
   const range = { start_date: day(g.slotStart), end_date: day(end) };
-  await om(store, 'om-previous-runs', OPEN_METEO.previousRuns, points, {
+  await om(store, batch('om-previous-runs', OPEN_METEO.previousRuns, {
     hourly: 'cloud_cover_previous_day1,cloud_cover_previous_day2',
     models: 'gem_seamless,gfs_seamless',
     ...range,
-  });
-  await om(store, 'om-era5', OPEN_METEO.archive, points, { hourly: 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high', models: 'era5', ...range });
-  await skyClimatology(store, points, def.referenceNow);
+  }));
+  await om(store, batch('om-era5', OPEN_METEO.archive, { hourly: 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high', models: 'era5', ...range }));
+  for (const spec of climRequests(def.referenceNow, points)) await fetchSpec(store, spec);
   console.log(`done: ${store.dir} (Open-Meteo ${omUsed.toFixed(1)})`);
 }
 

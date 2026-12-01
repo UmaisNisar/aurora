@@ -6,6 +6,10 @@
  *   and replay files; the UI always labels them as not live. Only direct (not redirected) JSON
  *   responses are cached, and after each successful index.json fetch, cached bundles that the
  *   index no longer lists are deleted.
+ * - /v1/snapshot/*: network-first; the last good copy (one per section) answers when the network fails
+ *   or the server errors, marked with X-Aurora-Fallback so the app says "Offline". 304s pass through.
+ * - Other /v1 routes are never cached or touched: GET /v1/status, and POST /v1/drive-times (non-GET
+ *   requests are skipped first thing in the fetch handler).
  * - OpenFreeMap tiles, TileJSON and glyphs: stale-while-revalidate, capped at TILE_MAX entries,
  *   least recently used first out.
  * Nothing here sends anything anywhere; it only caches what the app already requests.
@@ -14,6 +18,9 @@ const VERSION = '__AURORA_VERSION__';
 const SHELL = /** @type {string[]} */ (JSON.parse('__AURORA_SHELL__'));
 const SHELL_CACHE = `aurora-shell-${VERSION}`;
 const DATA_CACHE = 'aurora-data-v2';
+const LIVE_CACHE = 'aurora-live-v1';
+/** Inputs for building live bundles; the index never lists them, so pruning must keep them. */
+const STATIC_DATA = ['/data/bundles/sites.json', '/data/bundles/kp-history.json'];
 const TILE_CACHE = 'aurora-tiles-v1';
 const TILE_HOST = 'tiles.openfreemap.org';
 const TILE_MAX = 300;
@@ -28,7 +35,7 @@ sw.addEventListener('install', (event) => {
 sw.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('aurora-shell-') && k !== SHELL_CACHE) || (k.startsWith('aurora-data-') && k !== DATA_CACHE)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('aurora-shell-') && k !== SHELL_CACHE) || (k.startsWith('aurora-data-') && k !== DATA_CACHE) || (k.startsWith('aurora-live-') && k !== LIVE_CACHE)).map((k) => caches.delete(k))))
       .then(() => sw.clients.claim()),
   );
 });
@@ -39,6 +46,8 @@ sw.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.hostname === TILE_HOST) return event.respondWith(tiles(event));
   if (url.origin !== sw.location.origin) return;
+  if (url.pathname.startsWith('/v1/snapshot/')) return event.respondWith(snapshotFirst(req, url.pathname));
+  if (url.pathname.startsWith('/v1/')) return; // status and drive times: always the network, never cached
   if (url.pathname.startsWith('/data/bundles/')) return event.respondWith(networkFirst(req));
   if (req.mode === 'navigate') return event.respondWith(fromShell('/index.html', req));
   if (SHELL.includes(url.pathname)) return event.respondWith(fromShell(url.pathname, req));
@@ -46,11 +55,17 @@ sw.addEventListener('fetch', (event) => {
 
 async function fromShell(path, req) {
   const cache = await caches.open(SHELL_CACHE);
-  return (await cache.match(path)) ?? fetch(req);
+  const hit = await cache.match(path);
+  if (!hit) return fetch(req);
+  // A host may answer /index.html with a redirect to / (Cloudflare's static assets do), so the cached copy can be
+  // a redirected response, which browsers refuse for a page load (ERR_FAILED). Serve a fresh, unredirected copy.
+  return hit.redirected ? new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: hit.headers }) : hit;
 }
 
 const INDEX_PATH = '/data/bundles/index.json';
 const cacheableJson = (res) => res.ok && !res.redirected && res.type === 'basic' && (res.headers.get('content-type') ?? '').includes('json');
+// Snapshots are served as text/plain (framed) or JSON (legacy); the page tells them apart by their bytes.
+const cacheableSnapshot = (res) => res.ok && !res.redirected && res.type === 'basic';
 
 async function networkFirst(req) {
   const cache = await caches.open(DATA_CACHE);
@@ -68,6 +83,29 @@ async function networkFirst(req) {
   }
 }
 
+/** Keyed by path, so the page's If-None-Match header never splits the cache. */
+async function snapshotFirst(req, path) {
+  const cache = await caches.open(LIVE_CACHE);
+  let res = null;
+  try {
+    res = await fetch(req);
+    if (res.status < 500) {
+      if (cacheableSnapshot(res)) await cache.put(path, res.clone());
+      return res;
+    }
+  } catch {
+    // offline: fall through to the cached copy
+  }
+  const hit = await cache.match(path);
+  if (!hit) {
+    if (res) return res;
+    return Response.error();
+  }
+  const headers = new Headers(hit.headers);
+  headers.set('X-Aurora-Fallback', '1');
+  return new Response(hit.body, { status: 200, headers });
+}
+
 /** Deletes cached bundles that the latest index no longer lists. A bad index prunes nothing. */
 async function pruneData(cache, indexRes) {
   let files;
@@ -82,7 +120,7 @@ async function pruneData(cache, indexRes) {
   const keys = await cache.keys();
   await Promise.all(keys.filter((k) => {
     const path = new URL(k.url).pathname;
-    return path !== INDEX_PATH && !files.has(path);
+    return path !== INDEX_PATH && !STATIC_DATA.includes(path) && !files.has(path);
   }).map((k) => cache.delete(k)));
 }
 

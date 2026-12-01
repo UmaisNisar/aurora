@@ -36,3 +36,5 @@
 .prefs__btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .prefs__msg { height: 18px; margin: 6px 0 0; font-size: var(--fs-cap); color: var(--signal-amber); }
 .prefs__note { margin: 4px 0 0; font-size: var(--fs-cap); color: var(--ink-mid); }
+/* Two fixed lines, so a status message never pushes the rest of the sheet down. */
+.prefs__msg--two { height: 36px; }

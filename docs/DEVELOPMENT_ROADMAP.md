@@ -61,6 +61,21 @@ stale banner, no layout shift); you try it on your phone via the local network.
 
 ## Phase 2 — Data integration
 
+> **Status 2026-12-01:** deployed for testing at https://aurora.aurora-hunt.workers.dev (Workers
+> Free; uncommitted on `phase-2/data-integration`). The Worker stores raw snapshots in six sections,
+> one per invocation, and the phone builds the bundle (TECHNICAL_ARCHITECTURE §1 revision). D1 and R2
+> are not used.
+> - Measured CPU per cron run, over several runs each:
+>   - space 4.0–7.6 ms;
+>   - sky 4.0–7.1 ms, but 11.7 in two of its four regular :05 runs;
+>   - ens 4.6–6.3 ms, including a genuinely new ECMWF run;
+>   - one clim year 4.5–6.9 ms.
+> - **Open:**
+>   - sky's occasional 11.7 ms runs: cause unknown;
+>   - an ens run whose download fails is unmeasured;
+>   - ORS is deferred (no key);
+>   - iPhone testing by the owner.
+
 - **Opens with a spike:** a Worker on Cloudflare Free running a real space-weather tick and weather
   tick. Measure CPU ms, payload sizes and bundle size. Choose the hosting path per
   TECHNICAL_ARCHITECTURE §2.

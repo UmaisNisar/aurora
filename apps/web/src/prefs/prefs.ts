@@ -5,6 +5,8 @@ import { readJson, writeJson, type KeyValueStore } from '../lib/storage.ts';
 export interface PrefsState extends Omit<TripPrefs, 'origin' | 'originLabel'> {
   origin: LatLon | null;
   originLabel: string | null;
+  /** Opt-in: send a ~5 km grid point (never the start point) for road drive times. Off by default. */
+  roadDriveTimes: boolean;
 }
 
 /** City-centre coordinates (public, rounded to 0.01 degrees). */
@@ -41,6 +43,7 @@ export const DEFAULT_PREFS: PrefsState = {
   earliestDeparture: null,
   latestLocalHour: null,
   timeZone: 'America/Toronto',
+  roadDriveTimes: false,
 };
 
 const KEY = 'aurora.prefs.v1';
@@ -65,6 +68,7 @@ export function parsePrefs(raw: unknown): PrefsState {
     earliestDeparture: typeof r.earliestDeparture === 'string' && !Number.isNaN(Date.parse(r.earliestDeparture)) ? r.earliestDeparture : null,
     latestLocalHour: isNum(r.latestLocalHour, 0, 23) && Number.isInteger(r.latestLocalHour) ? r.latestLocalHour : null,
     timeZone: DEFAULT_PREFS.timeZone,
+    roadDriveTimes: r.roadDriveTimes === true, // only an explicit true switches it on
   };
 }
 
@@ -88,5 +92,6 @@ export function savePrefs(p: PrefsState, store?: KeyValueStore | null): void {
 
 export function toTripPrefs(p: PrefsState): TripPrefs | null {
   if (!p.origin) return null;
-  return { ...p, origin: p.origin, originLabel: p.originLabel ?? 'Start point' };
+  const { roadDriveTimes: _road, ...trip } = p;
+  return { ...trip, origin: p.origin, originLabel: p.originLabel ?? 'Start point' };
 }

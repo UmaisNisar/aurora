@@ -8,7 +8,6 @@ import type { Bundle } from '@aurora/core';
 export type BundleCheck = { ok: true; bundle: Bundle } | { ok: false; message: string; reason: string };
 
 export const FORMAT_MESSAGE = 'The data file is not in the expected format.';
-export const LIVE_MESSAGE = 'Live data is not supported yet; it arrives in Phase 2. Choose recorded data or a replay.';
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 export const isIsoDate = (v: unknown): v is string => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v));
@@ -47,12 +46,13 @@ const siteOk = (s: unknown) =>
 
 export function validateBundle(raw: unknown): BundleCheck {
   if (!isObj(raw)) return { ok: false, message: FORMAT_MESSAGE, reason: 'not an object' };
-  if (raw.mode === 'live') return { ok: false, message: LIVE_MESSAGE, reason: 'mode live' };
   const a = raw.activity;
   const failed = firstFailure({
     schema: raw.schema === 1,
     bundleId: isStr(raw.bundleId),
-    mode: raw.mode === 'recorded' || raw.mode === 'replay',
+    // Live bundles are built on this device from server snapshots (live/live.worker.ts) and checked here
+    // like any file; the index never lists one (state/source.ts parseIndex drops live rows).
+    mode: raw.mode === 'recorded' || raw.mode === 'replay' || raw.mode === 'live',
     label: isStr(raw.label),
     disclosure: isArrOf(raw.disclosure, isStr),
     attribution: isArrOf(raw.attribution, isStr),

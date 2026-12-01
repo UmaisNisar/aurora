@@ -61,7 +61,8 @@ function serviceWorkerPlugin(): Plugin {
     apply: 'build',
     enforce: 'post',
     generateBundle(_options, bundle) {
-      const hash = createHash('sha256');
+      // The template is hashed too, so a change to the worker's own code also gets a new version.
+      const hash = createHash('sha256').update(readFileSync(SW_TEMPLATE));
       const files: string[] = [];
       for (const [name, out] of Object.entries(bundle).sort(([a], [b]) => a.localeCompare(b))) {
         if (name.endsWith('.map') || name.startsWith('data/')) continue;
@@ -84,4 +85,8 @@ function serviceWorkerPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), bundlesPlugin(), serviceWorkerPlugin()],
   build: { target: 'es2022', sourcemap: false },
+  // The live build worker (src/live/live.worker.ts) is a module worker.
+  worker: { format: 'es' },
+  // Dev: the API comes from the local Worker (`npm run dev:worker`). Production serves both from one origin.
+  server: { proxy: { '/v1': 'http://127.0.0.1:8787' } },
 });

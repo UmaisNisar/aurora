@@ -11,6 +11,8 @@ export interface PrefsSheetProps {
   onClose: () => void;
   /** Closes the sheet and lets the user tap the map to set the start point. */
   onDropPin: () => void;
+  /** Status of the opt-in road drive times (live/driveTimes.ts). */
+  driveNote: string;
 }
 
 function Seg<T extends string | number>({ label, options, value, onPick, format }: { label: string; options: readonly T[]; value: T | null; onPick: (v: T) => void; format: (v: T) => string }) {
@@ -27,7 +29,7 @@ function Seg<T extends string | number>({ label, options, value, onPick, format 
 
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 
-export function PrefsSheet({ open, prefs, onChange, onClose, onDropPin }: PrefsSheetProps) {
+export function PrefsSheet({ open, prefs, onChange, onClose, onDropPin, driveNote }: PrefsSheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [geoMsg, setGeoMsg] = useState('');
@@ -92,7 +94,14 @@ export function PrefsSheet({ open, prefs, onChange, onClose, onDropPin }: PrefsS
             <button type="button" className="btn" onClick={onDropPin}>Drop a pin</button>
           </div>
           <p className="prefs__msg" role="status">{geoMsg}</p>
-          <p className="prefs__note">Your start point stays on this device. It is never sent anywhere.</p>
+          {/* Fixed text (not toggled with the switch), so the sheet never shifts when it changes. */}
+          <p className="prefs__note">Your start point stays on this device and is never sent anywhere. Only road drive times, if you turn them on, send a rounded area instead.</p>
+          <label className="prefs__check">
+            <input type="checkbox" checked={prefs.roadDriveTimes} onChange={(e) => set({ roadDriveTimes: e.target.checked })} />
+            Road drive times
+          </label>
+          <p className="prefs__note">Sends a rounded area of about 5 km (never your exact location) to Aurora's server to get road drive times. Off: straight-line estimates.</p>
+          <p className="prefs__msg prefs__msg--two" role="status">{driveNote}</p>
         </section>
 
         <section className="prefs__group">

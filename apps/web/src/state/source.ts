@@ -12,7 +12,7 @@ export interface BundleIndexEntry {
 
 /** Flat file names only: the same rule the dev server and service worker use. */
 export const SAFE_BUNDLE_FILE = /^[\w.-]+\.json$/;
-/** Live rows are dropped until Phase 2 (the app says so); only recorded and replay data load. */
+/** The index lists files only. Live bundles are built on the device (live/), so a "live" row is dropped. */
 const MODES: readonly BundleMode[] = ['recorded', 'replay'];
 
 /** Validates the fetched index (a trust boundary). Invalid rows are dropped, not repaired. */
@@ -29,9 +29,12 @@ export function parseIndex(raw: unknown): BundleIndexEntry[] {
 }
 
 const KEY = 'aurora.source.v1';
+/** The stored choice for live data (not a file name, so it can never collide with one). */
+export const LIVE_CHOICE = 'live';
 
+/** A bundle file name, LIVE_CHOICE, or null (nothing chosen yet: live is tried first). */
 export function loadSourceChoice(store?: KeyValueStore | null): string | null {
-  return readJson(KEY, (v) => (typeof v === 'string' && SAFE_BUNDLE_FILE.test(v) ? v : null), null, store);
+  return readJson(KEY, (v) => (typeof v === 'string' && (v === LIVE_CHOICE || SAFE_BUNDLE_FILE.test(v)) ? v : null), null, store);
 }
 
 export function saveSourceChoice(file: string, store?: KeyValueStore | null): boolean {

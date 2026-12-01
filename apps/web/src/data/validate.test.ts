@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FORMAT_MESSAGE, LIVE_MESSAGE, isIsoDate, validateBundle } from './validate.ts';
+import { FORMAT_MESSAGE, isIsoDate, validateBundle } from './validate.ts';
 import { parseIndex } from '../state/source.ts';
 
 // A real recorded bundle from the repo: the validator must accept what the pipeline produces.
@@ -34,8 +34,10 @@ describe('bundle validation at the trust boundary', () => {
     expect(mutate((b) => { (b as Record<string, unknown>).sites = undefined; })).toMatchObject({ ok: false, reason: 'sites' });
     expect(mutate((b) => { b.sites[0]!.sky = {}; })).toMatchObject({ ok: false, reason: 'sites' });
   });
-  it('rejects live bundles until Phase 2, with a clear message', () => {
-    expect(mutate((b) => { b.mode = 'live'; })).toEqual({ ok: false, message: LIVE_MESSAGE, reason: 'mode live' });
+  it('checks live bundles (built on the device) like any other, but never takes one from the index', () => {
+    expect(mutate((b) => { b.mode = 'live'; })).toMatchObject({ ok: true });
+    expect(mutate((b) => { b.mode = 'live'; b.referenceNow = 'now'; })).toMatchObject({ ok: false, reason: 'referenceNow' });
+    expect(mutate((b) => { b.mode = 'forecast'; })).toMatchObject({ ok: false, reason: 'mode' });
     expect(parseIndex([{ file: 'live.json', mode: 'live', label: 'L', summary: 's', referenceNow: '2026-11-30T03:00:00Z' }])).toEqual([]);
   });
   it('accepts only strict ISO date-times', () => {

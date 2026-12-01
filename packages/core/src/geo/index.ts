@@ -33,8 +33,11 @@ export function straightLineDrive(origin: LatLon, site: LatLon): DriveEstimate {
   };
 }
 
-/** Centre of the 0.05° origin cell; only this leaves the device (architecture §7). */
+/**
+ * Nearest point of the 0.05° grid (about 5 km); only this leaves the device, and only when the user
+ * turns on road drive times (architecture §7). The worker accepts exactly these points (apps/worker parseCell).
+ */
 export function roundToCell(p: LatLon, cellDeg: number = M0.cellDeg): LatLon {
-  const c = (v: number) => Math.round((Math.floor(v / cellDeg) * cellDeg + cellDeg / 2) * 1e6) / 1e6;
+  const c = (v: number) => Math.round(Math.round(v / cellDeg) * cellDeg * 1e6) / 1e6 + 0; // + 0 turns -0 into 0
   return { lat: c(p.lat), lon: c(p.lon) };
 }
