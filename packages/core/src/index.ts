@@ -2,7 +2,7 @@
 // Engine entry points: evaluate, evaluateSite, straightLineDrive, reachabilityTable (see below).
 export * from './types/index.ts';
 
-// Engine (method m0, policy-v0)
+// Engine (method m1, policy-v0)
 export { evaluate, evaluateSite, type EvaluateOptions } from './engine/evaluate.ts';
 export { M0, byLead, type M0Config } from './method/m0.ts';
 export { straightLineDrive, roundToCell, haversineKm, formatDuration } from './geo/index.ts';

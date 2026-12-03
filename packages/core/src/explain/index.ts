@@ -18,6 +18,9 @@ export interface ExplainFacts {
     reaching: number; // forecast members that reach kpReq in a dark slot after arrival
     usesObserved: boolean;
     gfzMissing: boolean;
+    /** At the window's median slot, as scored for confidence; null with hindsight data or nothing to compare. */
+    gfzSpread: number | null;
+    swpcGap: number | null;
   };
   sky: {
     provenanceIds: string[];
@@ -25,6 +28,8 @@ export interface ExplainFacts {
     disputed: number;
     ensUsed: boolean;
     usesObserved: boolean;
+    /** Clear shares (0–1) over the dark slots after arrival; null when the ensemble or the deterministic runs are missing. */
+    ensVsDet: { name: string; ens: number; det: number } | null;
   };
   window: TimeWindow | null;
   secondChance: TimeWindow | null;
@@ -91,8 +96,15 @@ export function explain(f: ExplainFacts): { why: ExplainItem[]; risks: ExplainIt
     risks.push(item(`${p.provider} ${p.product} is ${p.origin} data used in place of a forecast; a real forecast would have been less certain.`, 'negative', [p.id]));
   }
   if (a.gfzMissing && !a.usesObserved) risks.push(item('The GFZ activity ensemble is missing; only the SWPC forecast is used, which has little skill beyond a day', 'negative', a.provenanceIds));
+  if (a.swpcGap !== null && a.swpcGap > M0.confidence.swpcGfzMax) risks.push(item(`SWPC and GFZ activity forecasts differ by about ${kp(a.swpcGap)} Kp in the window`, 'negative', a.provenanceIds));
+  if (a.gfzSpread !== null && a.gfzSpread > M0.confidence.spreadMid) risks.push(item(`The GFZ activity runs spread over ${kp(a.gfzSpread)} Kp in the window, so activity is uncertain`, 'negative', a.provenanceIds));
   if (f.sky.disputed > 0) risks.push(item(`Cloud models disagree by more than ${M0.disputedPoints} points in ${f.sky.disputed} half-hour(s) after arrival`, 'negative', f.sky.provenanceIds));
-  if (f.sky.ensUsed) risks.push(item('Ensemble cloud is scaled from total cloud using the main models’ layers (a heuristic)', 'neutral', f.sky.provenanceIds));
+  const ed = f.sky.ensVsDet;
+  if (ed && Math.abs(ed.ens - ed.det) > M0.ensDetDisagreement) {
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    risks.push(item(`The ${ed.name} is ${ed.ens < ed.det ? 'cloudier' : 'clearer'} than the main models here: ${pct(ed.ens)} vs ${pct(ed.det)} of dark half-hours clear`, 'negative', f.sky.provenanceIds));
+  }
+  if (f.sky.ensUsed) risks.push(item('The ensemble gives total cloud only, so thin high cloud counts as blocking there (cautious)', 'neutral', f.sky.provenanceIds));
   if (f.moon === 'bright') risks.push(item(`A bright moon (${Math.round((f.moonIllum ?? 0) * 100)}% lit) raises the activity needed`, 'negative'));
   else if (f.moon === 'some') risks.push(item('Some moonlight raises the activity needed', 'neutral'));
   if (f.twilight) risks.push(item('Part of the window is in twilight, which raises the activity needed', 'neutral'));
@@ -104,7 +116,7 @@ export function explain(f: ExplainFacts): { why: ExplainItem[]; risks: ExplainIt
   if (f.noDarkness) risks.push(item('No dark sky between your arrival and your latest time', 'negative'));
   if (f.truncated) risks.push(item('The forecast data ends before the night does', 'neutral'));
   const DROP: Record<Dropped['reason'], string> = {
-    'not-in-method': 'are not part of method m0',
+    'not-in-method': `are not part of method ${M0.methodVersion}`,
     'missing-or-stale': 'have missing provenance or are out of date',
     'no-values': 'have no values for the hours that matter',
   };

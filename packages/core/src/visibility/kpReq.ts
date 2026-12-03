@@ -1,6 +1,9 @@
 // §4 Component A: the activity (Kp) needed for naked-eye aurora at a site in a slot.
 import type { DarkClass, MoonClass } from '../types/index.ts';
 import { M0 } from '../method/m0.ts';
+import { approxMlt, siteMlt } from './mlt.ts';
+
+export { approxMlt } from './mlt.ts';
 
 export interface SiteFacts {
   mlat: number;
@@ -9,11 +12,15 @@ export interface SiteFacts {
   openWaterNorth: boolean;
   /** Northern-horizon elevation (§4.1: 5° default, 3° for an open water horizon). */
   horizonDeg: number;
+  /** AACGM MLT minus local apparent solar time (pipeline); absent = approximate MLT by local mean solar time. */
+  mltOffsetH?: number | null;
 }
 
 export interface SlotContext {
   /** UTC hours (fractional) at the slot midpoint. */
   utcHoursMid: number;
+  /** Epoch ms at the slot midpoint; with the site's mltOffsetH it gives AACGM-based MLT (§4.1). */
+  utcMsMid?: number;
   dark: DarkClass;
   moon: MoonClass;
 }
@@ -39,9 +46,9 @@ export function lightPollutionTerm(bortleEst: number | null): number {
   return bortleEst < 5 ? lp.b4 : lp.ge5;
 }
 
-/** Phase 1: MLT ≈ local mean solar time (UT + lon/15 h), within ~±0.5 h of AACGM MLT in Ontario. */
-export function approxMlt(utcHours: number, lon: number): number {
-  return (((utcHours + lon / 15) % 24) + 24) % 24;
+/** The slot's magnetic local time: the per-site AACGM offset when the pipeline stored one, else local mean solar time. */
+export function slotMlt(site: SiteFacts, slot: SlotContext): number {
+  return slot.utcMsMid === undefined ? approxMlt(slot.utcHoursMid, site.lon) : siteMlt(slot.utcMsMid, site.lon, site.mltOffsetH);
 }
 
 export function mltPenalty(mlt: number): number {
@@ -80,6 +87,6 @@ export const kpReqV0: KpRequiredModel = {
   },
   slotPenalty(site, slot, lpTerm) {
     const lp = lpTerm ?? lightPollutionTerm(site.bortleEst);
-    return skyPenalty(site, slot, lp) + mltPenalty(approxMlt(slot.utcHoursMid, site.lon));
+    return skyPenalty(site, slot, lp) + mltPenalty(slotMlt(site, slot));
   },
 };

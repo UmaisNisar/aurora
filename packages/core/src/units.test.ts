@@ -76,21 +76,20 @@ describe('geo', () => {
 });
 
 describe('sky scenarios (§6)', () => {
-  it('ceff = max(low, mid, 0.5·high); ENS members scaled by the deterministic layer ratio; disputed > 40 points', () => {
-    const gem = { ...sky('gem', 'deterministic', 20, 'p'), total: Array(72).fill(40), high: Array(72).fill(36) }; // ceff 20, ratio 0.5
-    const gfs = { ...sky('gfs', 'deterministic', 65, 'p'), total: Array(72).fill(65) }; // ceff 65, ratio 1
-    const ens = sky('ens-0', 'ensemble', 40, 'p'); // total 40 → 40 × mean(0.5, 1) = 30 → clear
+  it('ceff = max(low, mid, 0.5·high); ENS members use their own total (m1); disputed > 40 points', () => {
+    const gem = { ...sky('gem', 'deterministic', 20, 'p'), total: Array(72).fill(40), high: Array(72).fill(36) }; // ceff 20
+    const gfs = { ...sky('gfs', 'deterministic', 65, 'p'), total: Array(72).fill(65) }; // ceff 65
+    const ens = sky('ens-0', 'ensemble', 40, 'p');
     const zero = { ...sky('z', 'deterministic', 0, 'p'), total: Array(72).fill(0) };
     const sel = selectSky(site({ sky: { scenarios: [gem, gfs, ens] } }), 72, () => true, [10]);
     expect(sel.det[0]!.ceff[10]).toBe(20);
-    expect(sel.ens[0]!.ceff[10]).toBeCloseTo(30, 9);
-    expect(isClear(sel.ens[0]!, 10, 30)).toBe(true);
+    expect(sel.ens[0]!.ceff[10]).toBe(40); // the member's own total, whatever the deterministic layers say
+    expect(isClear(sel.ens[0]!, 10, 30)).toBe(false);
     expect(disputedSlots(sel.det, 72)[10]).toBe(true); // 65 − 20 = 45
     const zsel = selectSky(site({ sky: { scenarios: [zero, ens] } }), 72, () => true, [10]);
-    expect(zsel.ens[0]!.ceff[10]).toBe(40); // total_det = 0 → ratio 1
-    // Duplicate ids: each reference run still uses its own arrays.
-    const dup = selectSky(site({ sky: { scenarios: [gem, { ...gfs, id: 'gem' }, ens] } }), 72, () => true, [10]);
-    expect(dup.ens[0]!.ceff[10]).toBeCloseTo(30, 9);
+    expect(zsel.ens[0]!.ceff[10]).toBe(40); // independent of the deterministic runs
+    const clear = sky('ens-1', 'ensemble', 30, 'p');
+    expect(isClear(selectSky(site({ sky: { scenarios: [gem, clear] } }), 72, () => true, [10]).ens[0]!, 10, 30)).toBe(true);
   });
 });
 

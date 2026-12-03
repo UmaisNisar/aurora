@@ -160,24 +160,14 @@ export function selectSky(site: Site, n: number, usable: (s: SkyScenario) => boo
     if (role === 'ens') { ensRaw.push(s); continue; }
     sel[role].push({ id: s.id, role, model: s.model, provenanceId: s.provenanceId, ceff: layeredCeff(s, n), total: s.total, vis: s.visibilityM });
   }
-  // §6 ENS scaling heuristic: ceff_member = total_member × mean(ceff_det / total_det); ratio 1 when total_det is 0.
-  // Each reference run carries its own arrays, so duplicated ids or models cannot mix runs up.
-  const dets = sel.det;
+  // §6 (m1): an ensemble member's effective cloud is its own total cloud. Total is never below the blocking layers,
+  // so this is conservative where thin cirrus dominates, and it depends on nothing else, so it is monotone. The m0
+  // rule scaled it by the deterministic runs' ceff/total ratio, which made more deterministic cloud clear the members.
   for (const s of ensRaw) {
     const ceff = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const t = s.total[i];
-      if (t == null) { ceff[i] = NaN; continue; }
-      let sum = 0;
-      let k = 0;
-      for (const d of dets) {
-        const td = d.total[i];
-        const cd = d.ceff[i]!;
-        if (td == null || Number.isNaN(cd)) continue;
-        sum += td === 0 ? 1 : cd / td;
-        k++;
-      }
-      ceff[i] = Math.min(100, t * (k > 0 ? sum / k : 1));
+      ceff[i] = t == null ? NaN : Math.min(100, t);
     }
     sel.ens.push({ id: s.id, role: 'ens', model: s.model, provenanceId: s.provenanceId, ceff, total: s.total, vis: null });
   }

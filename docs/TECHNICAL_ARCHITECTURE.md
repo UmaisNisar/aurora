@@ -177,7 +177,7 @@ defaults on failure.** A missing input becomes "Can't tell yet" further downstre
 ```jsonc
 {
   "schema": 1, "bundleId": "on-2026-11-30T02:17Z", "region": "on",
-  "issuedAt": "...", "methodVersion": "m0", "methodStatus": "experimental",
+  "issuedAt": "...", "methodVersion": "m1", "methodStatus": "experimental",
   "slotStart": "2026-11-30T02:00Z", "slotMinutes": 30, "slots": 72,
   "activity": { "scenarios": [{ "id": "gfz-0", "kind": "forecast", "kp3h": [/*24 blocks*/] }, …,
                               { "id": "clim-17", "kind": "climatology", "kp3h": [ … ] }],

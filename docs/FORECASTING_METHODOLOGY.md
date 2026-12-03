@@ -1,7 +1,6 @@
 # Aurora — Forecasting Methodology
 
-> Status: Phase 0, method version **`m0` (experimental)**, revision 2 (2026-11-29, after an
-> independent review; see the changelog at the end).
+> Status: Phase 3, method version **`m1` (experimental)**, revision 3 (2026-12-01; see the changelog at the end).
 > Evidence base: [research/space-weather-and-probability.md](research/space-weather-and-probability.md),
 > [research/weather-darkness-light.md](research/weather-darkness-light.md).
 > Every tunable value lives in one versioned config file (`packages/core/src/method/m0.ts`), and
@@ -97,16 +96,32 @@ Every term appears once. No other section adds to `kpReq`.
 - **Light pollution not yet assessed** (`bortleEst = null`, until the atlas arrives in Phase 4): the
   light-pollution term uses 0.33 for the point value. The sensitivity range adds corners {0, 0.67},
   and the briefing says "Light pollution not yet assessed here".
-- **MLT** is approximated by local mean solar time (longitude / 15 h offset from UT). In Ontario this
-  is within about ±0.5 h of AACGM MLT, against the 2-h bands above. A per-site magnetic longitude
-  replaces it in Phase 3.
+- **MLT (`m1`):**
+  - The AACGM pipeline stores a per-site offset `mltOffsetH`. It is the mean of (AACGM-v2 MLT − local
+    apparent solar time) over the night hours of a year.
+  - The engine adds it to local apparent solar time, computed with the Spencer equation of time, mirrored in
+    `pipelines/aacgm/add_mlat.py` and `packages/core/src/visibility/mlt.ts`.
+  - Against aacgmv2 it is within 0.35 h; local mean solar time, used in `m0`, was off by up to 0.8 h. The
+    remaining ±0.3 h comes from the dipole geometry and is the same for every site.
+  - A site without an offset falls back to local mean solar time.
 
-### 4.4 Planned replacement (Phase 3; "Strong" and above stay disabled until it lands)
-Source published nightside equatorward-boundary coefficients (Starkov 1994 or Carbary 2005;
-Sigernes et al. 2011 compares them), add the viewing geometry (reach 4–6° equatorward at 5–10°
-elevation for 100 km green aurora), and compare with `v0` and with Case et al. 2016 ("view line 8°
-equatorward of the 18% OVATION contour"). If Aurorasaurus permits access (§14, Q4), fit δ and the
-penalties to its positive and negative reports.
+### 4.4 Replacement tried in Phase 3, and rejected ("Strong" and above stay disabled)
+**What was tried:**
+- The Starkov (1994) boundary model, taken from Sigernes et al. 2011 and cross-checked against three other
+  transcriptions (`docs/research/kpreq-v1-sources.md`);
+- plus the viewing geometry: 6.7° of reach at a 5° horizon and 8.0° at 3°, for a 110 km lower border;
+- compared with `v0` and with Case et al. 2016 (`docs/research/kpreq-v1-comparison.md`).
+
+**Rejected (owner decision, 2026-12-01):**
+- Starkov's Kp→AL relation saturates near Kp 8.8, so the oval boundary stops moving above about Kp 7. That puts
+  southern Ontario out of reach even at Kp 9, which 10–11 May 2024 disproves.
+- The diffuse-aurora variant is far too optimistic: Kp 4 at Pinery.
+- Two coefficient cells are also unresolved.
+
+`m1` therefore keeps `kpReq-v0` with the per-site MLT above. The next upgrade needs outcome data: fit δ and the
+penalties to Aurorasaurus reports (§14, Q4) or to the expedition cohort (§12.1). The comparison suggests the
+2°/Kp prior below Kp 6 may be too pessimistic for northern and open-horizon sites. That is the first thing to
+test.
 
 ## 5. Component B: activity scenarios
 
@@ -145,11 +160,12 @@ penalties to its positive and negative reports.
 - **Deterministic runs** via Open-Meteo:
   - `gem_seamless` and `gfs_seamless`, with total/low/mid/high cloud and visibility.
   - **Effective cloud** `ceff = max(low, mid, 0.5·high)` (*prior*: thin cirrus dims, low/mid blocks).
-- **ECMWF ENS** (51 members, total cloud only), fetched for the shortlist every 6 h.
-  - To measure members on the same footing as the deterministic runs, each member's total is scaled
-    by that slot's deterministic layer ratio: `ceff_member = total_member × mean(ceff_det / total_det)`.
-    When `total_det` is 0 the ratio is 1.
-  - This is a heuristic, and it is flagged as one.
+- **ECMWF ENS** (51 members, total cloud only), fetched for all sites when a new run appears. A shortlist is
+  only needed once there are many more sites (Phase 4).
+  - **`m1`:** a member's effective cloud is its own total cloud, `ceff_member = total_member`. Total is never
+    below the blocking layers, so this is cautious where thin high cloud dominates, and it is monotone.
+  - **`m0`** scaled members by the deterministic runs' `ceff/total` ratio. That made more deterministic cloud
+    clear the ensemble (§15.10). A property test now guards this.
 - **Clear slot:** `ceff ≤ 30%` (*prior*) and visibility ≥ 1 km.
 - **Weights:**
   - With ENS: the members share 0.5 and each deterministic run gets 0.25.
@@ -161,6 +177,15 @@ penalties to its positive and negative reports.
     than activity at short range.
 - **Disputed slot:** the deterministic runs differ by > 40 points in `ceff`. This lowers confidence
   (§9) and feeds "What could go wrong".
+- **Ensemble vs deterministic (`m1`):**
+  - Over the dark slots after arrival, compare the share of clear slots in the ensemble with the deterministic
+    runs. Both are judged on *total* cloud, like for like, because the ensemble has nothing else.
+  - A gap above 0.4 (*prior*) lowers the sky-agreement factor by one level and adds a "What could go wrong" line
+    saying which side is cloudier.
+  - It never changes p. Missing values are left out and never counted as agreement.
+- **Activity disagreement (`m1`):** a GFZ spread above 2 Kp, or SWPC more than 1 Kp from the GFZ median at the
+  window's middle, adds a "What could go wrong" line. The SWPC gap is the one the activity-agreement factor scores; the spread line counts GFZ members only
+  (the factor also includes the nowcast persistence value). Neither line is shown for hindsight or reconstructed activity.
 
 ## 7. Component D: darkness, moon, time of night
 
@@ -375,6 +400,11 @@ Past a hard limit, the dependent outputs become **Can't tell yet**, never a stal
 ### 12.1 Logging
 - **Systematic sample:** every forecast site × standard windows (21:00–00:00, 00:00–03:00 local) ×
   leads {1, 3, 6, 12, 24, 48 h}, with the full §11.1 record.
+  - **Implementation (`m1`):** `scripts/log/`. A GitHub Actions job fetches the deployed snapshots and runs the
+    same engine site-only, with no user and no location. It appends compact JSONL to the `forecast-log` branch.
+  - Each record carries the component shares §12.2 verifies: the activity forecast weight reaching `kpReq`,
+    and the sky forecast weight with a clear slot, over the window's dark slots.
+  - Live bundles cover 36 h, so the 48 h records are Can't tell for now.
   - This is the **primary verification set**. It is unbiased by which sites users see.
   - The "shown/alerted" log is the best of many sites (a winner's curse). It is kept for diagnosing
     the UX, **not** for calibration.
@@ -412,8 +442,12 @@ Past a hard limit, the dependent outputs become **Can't tell yet**, never a stal
 Fabricate outcomes, train on synthetic sightings, count camera sightings as naked-eye, treat a
 missing report as a negative, or calibrate on the shown/alerted log.
 
-## 13. Known limitations of `m0`
-- `kpReq-v0` rests on NOAA's coarse table plus priors. It is the weakest link (§4.4).
+## 13. Known limitations of `m1`
+- `kpReq-v0` rests on NOAA's coarse table plus priors. It is the weakest link (§4.4); the published
+  boundary model tried in Phase 3 was worse.
+- Ensemble members count thin high cloud as blocking (total cloud only), so the ensemble is cautious on
+  cirrus nights (§6).
+- MLT is within about ±0.3 h of AACGM-v2 (§4.3).
 - Kp is 3-hourly, so timing within a block is unresolved. presenceFraction, cloud weights, the λ
   values and all penalties are priors.
 - Trees, terrain, local fog and snow-enhanced sky glow are not modelled. Light pollution is
@@ -456,8 +490,8 @@ are now part of the spec.
    climatology is missing. The "p/2" range variant applies to activity.
 9. **Nulls:** a null Kp or cloud value counts as "not reaching" or "not clear". A scenario with no
    usable values in the evaluated slots, or with missing provenance, is dropped.
-10. **Known weakness:** the ENS scaling heuristic (§6) is not monotone in the deterministic total
-    cloud. It is fixed when real ensembles arrive in Phase 3.
+10. **Fixed in `m1`:** the `m0` ENS scaling heuristic (§6) was not monotone in the deterministic total
+    cloud. Members now use their own total cloud.
 11. **No historical baseline, far ahead:** if climatology is missing for either component and the
     recommended window starts more than 24 h ahead, the state is capped at **Possible**. Without
     climatological members, lead time has no other effect on the chance.
@@ -477,6 +511,13 @@ are now part of the spec.
     - **Unconfirmed access** always carries "check before you go".
 
 ## Changelog
+- **rev 3, method `m1` (2026-12-01):** Phase 3.
+  - Per-site AACGM magnetic local time (§4.3).
+  - `kpReq-v1` (Starkov) tried and rejected, with records in `docs/research/` (§4.4). Strong and Exceptional
+    stay disabled.
+  - Monotone ensemble rule (§6, §15.10).
+  - Ensemble-vs-deterministic and activity disagreement in confidence and "What could go wrong" (§6).
+  - The systematic forecast log with component shares (§12.1).
 - **rev 2.1 (2026-11-29):** Phase 1 additions:
   - the long-drive rule and disabled states (owner decision);
   - unknown light pollution;

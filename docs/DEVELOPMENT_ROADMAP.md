@@ -92,6 +92,16 @@ tell, never a number; CPU and write budgets measured and recorded in the knowled
 
 ## Phase 3 — Forecasting engine hardening
 
+> **Status 2026-12-02:** done; method `m1`, deployed (Worker version 1ed93a48), committed on `phase-3/engine-hardening`.
+> - `kpReq-v1` (Starkov) tried and **rejected**: it saturates above about Kp 7. `v0` is kept, with per-site
+>   AACGM MLT. Strong and Exceptional stay disabled (`docs/research/kpreq-v1-comparison.md`).
+> - Climatological scenario sets were already live from Phase 2.
+> - Ensemble rule made monotone. Ensemble-vs-deterministic and activity disagreement feed confidence and "What
+>   could go wrong".
+> - The systematic forecast log (`scripts/log/`) runs on GitHub Actions in the private repo `UmaisNisar/aurora`
+>   and writes to its `forecast-log` branch. It replaces "logging verified in D1": there is no D1.
+> - The ENS shortlist moves to Phase 4; it is only needed with many more sites.
+
 - Source and verify boundary-model coefficients (Starkov 1994 / Carbary 2005), build `kpReq-v1`
   with the viewing geometry, compare it against `v0` and Case et al. 2016, and record the decision.
   **"Strong" and "Exceptional" states stay disabled until this lands.**

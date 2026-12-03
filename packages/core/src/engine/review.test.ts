@@ -175,7 +175,7 @@ describe('states, bundle freshness and minor items (items 6, 7, 9, contract)', (
   it('dropped scenarios are named in the risks', () => {
     const b = bundle();
     b.activity.scenarios.push(act('mystery', 'forecast', 'unknown-model', 9, 'p-gfz'));
-    expect(run(b).risks.some((r) => /not part of method m0: mystery/.test(r.text))).toBe(true);
+    expect(run(b).risks.some((r) => /not part of method m1: mystery/.test(r.text))).toBe(true);
   });
   it('evaluate() reports a live stale bundle as stale with no numbers', () => {
     const r = evaluate(bundle({ over: { mode: 'live', issuedAt: before(NOW, 200) } }), prefs(), new Date(NOW));
@@ -201,5 +201,102 @@ describe('nowcast persistence timing (final review W3)', () => {
   });
   it('an interval that ended more than 30 min ago is too old', () => {
     expect(withLastHp30(70).p).toBe(0);
+  });
+});
+
+describe('model disagreement (Phase 3 step 6): confidence and "What could go wrong" only', () => {
+  const texts = (e: SiteEvaluation) => e.risks.map((r) => r.text);
+  const skyText = (e: SiteEvaluation) => e.confidence.factors.find((f) => f.name === 'sky-agreement')!.text;
+  const ENS_RISK = /ensemble is (cloudier|clearer) than the main models/;
+  const ACT_RISK = /SWPC and GFZ activity forecasts differ|GFZ activity runs spread/;
+  // GEM and GFS with constant cloud `det`; 10 ENS members, the first `clearN` clear (0%), the rest overcast.
+  const ensSite = (clearN: number, det = 0, model?: string, detIds = ['gem', 'gfs']) => withSkyExtras(site({ sky: { scenarios: [
+    ...detIds.map((id) => sky(id, 'deterministic', det, `p-${id}`)),
+    ...Array.from({ length: 10 }, (_, i) => ({ ...sky(`ens-${i}`, 'ensemble', i < clearN ? 0 : 100, 'p-ens'), ...(model ? { model } : {}) })),
+  ] } }), 0, 0);
+  const runSite = (s: Site, o: Parameters<typeof bundle>[0] = {}) => run(climBundle({ sites: [s], ...o }), prefs(), s);
+
+  it('ensemble cloudier than the deterministic runs: sky agreement 2 → 1 and a negative risk naming both shares', () => {
+    const e = runSite(ensSite(2, 0, 'ecmwf_ifs025_ensemble'));
+    expect(score(e, 'sky-agreement')).toBe(1);
+    expect(skyText(e)).toBe('The cloud ensemble and the main cloud models disagree');
+    const r = e.risks.find((x) => ENS_RISK.test(x.text))!;
+    expect(r).toEqual({ text: 'The ECMWF ensemble is cloudier than the main models here: 20% vs 100% of dark half-hours clear', tone: 'negative', provenanceIds: ['p-gem', 'p-gfs', 'p-ens'] });
+    // One deterministic run (sky agreement 1) drops to 0.
+    expect(score(runSite(ensSite(2, 0, undefined, ['gem'])), 'sky-agreement')).toBe(0);
+  });
+  it('ensemble clearer than the deterministic runs: same drop, says "clearer"; unknown models are not called ECMWF', () => {
+    const e = runSite(ensSite(10, 100));
+    expect(score(e, 'sky-agreement')).toBe(1);
+    expect(texts(e)).toContain('The cloud ensemble is clearer than the main models here: 100% vs 0% of dark half-hours clear');
+  });
+  it('shares within the threshold (gap 0.3, and exactly 0.4): no item, sky agreement stays 2', () => {
+    for (const clearN of [7, 6]) {
+      const e = runSite(ensSite(clearN));
+      expect(score(e, 'sky-agreement'), `clearN ${clearN}`).toBe(2);
+      expect(texts(e).filter((t) => ENS_RISK.test(t)), `clearN ${clearN}`).toEqual([]);
+    }
+  });
+  it('ensemble slots with no value are left out, not counted as cloudy', () => {
+    const gappy = (s: Site) => { for (const sc of s.sky.scenarios) if (sc.kind === 'ensemble') sc.total = sc.total.map((t, i) => (i % 2 ? null : t)); return s; };
+    const e = runSite(gappy(ensSite(10)));
+    expect(score(e, 'sky-agreement')).toBe(2);
+    expect(texts(e).filter((t) => ENS_RISK.test(t))).toEqual([]);
+  });
+  it('like for like: thin high cloud (layered runs clear, same total as the ensemble) is not a disagreement', () => {
+    // GEM/GFS: total 60 all high (ceff 30, clear for p); 10 ensemble members total 60 (cloudy). Same total cloud.
+    const layered = (id: string) => ({ ...sky(id, 'deterministic', 60, `p-${id}`), low: Array(72).fill(0), mid: Array(72).fill(0), high: Array(72).fill(60) });
+    const s = withSkyExtras(site({ sky: { scenarios: [layered('gem'), layered('gfs'), ...Array.from({ length: 10 }, (_, i) => sky(`ens-${i}`, 'ensemble', 60, 'p-ens'))] } }), 0, 0);
+    const e = runSite(s);
+    expect(texts(e).filter((t) => ENS_RISK.test(t))).toEqual([]);
+    expect(score(e, 'sky-agreement')).toBe(2);
+  });
+  it('ensemble missing: cannot judge, so no item and the sky factor is unchanged', () => {
+    const e = runSite(withSkyExtras(site(), 0, 0));
+    expect(score(e, 'sky-agreement')).toBe(1);
+    expect(skyText(e)).toBe('Cloud models mostly agree, but the ensemble is missing');
+    expect(texts(e).filter((t) => ENS_RISK.test(t))).toEqual([]);
+  });
+  it('SWPC and the GFZ median differ by more than 1 Kp: a negative risk; exactly 1 Kp is not one', () => {
+    const e = run(climBundle({ swpc: 7.5 }), prefs(), climSite());
+    expect(e.risks.find((r) => /SWPC and GFZ/.test(r.text))).toEqual({ text: 'SWPC and GFZ activity forecasts differ by about 1.5 Kp in the window', tone: 'negative', provenanceIds: ['p-gfz', 'p-swpc'] });
+    expect(texts(run(climBundle({ gfz: [8.5, 9, 9, 9, 9, 9, 9, 9, 9, 9], swpc: 8 }), prefs(), climSite())).filter((t) => ACT_RISK.test(t))).toEqual([]);
+  });
+  it('GFZ members spread over more than 2 Kp: a negative risk; a spread of exactly 2 is not one', () => {
+    const wide = run(climBundle({ gfz: [6, 9, 9, 9, 9, 9, 9, 9, 9, 9] }), prefs(), climSite());
+    expect(score(wide, 'activity-agreement')).toBe(0);
+    expect(texts(wide)).toContain('The GFZ activity runs spread over 3.0 Kp in the window, so activity is uncertain');
+    expect(texts(run(climBundle({ gfz: [7, 9, 9, 9, 9, 9, 9, 9, 9, 9] }), prefs(), climSite())).filter((t) => ACT_RISK.test(t))).toEqual([]);
+  });
+  it('component shares for §12.2 verification: sky clear share follows the cloud, activity share the Kp', () => {
+    const clear = runSite(ensSite(10, 0)); // every deterministic run and ensemble member clear
+    const overcast = runSite(ensSite(0, 100)); // nothing clear
+    expect(clear.components!.skyClearShare).toBeCloseTo(1, 9);
+    expect(overcast.components!.skyClearShare).toBe(0);
+    const strong = run(climBundle({ gfz: Array(10).fill(9), swpc: 9 }), prefs(), climSite());
+    const quiet = run(climBundle({ gfz: Array(10).fill(0), swpc: 0 }), prefs(), climSite());
+    expect(strong.components!.activityReachShare).toBeCloseTo(1, 9);
+    expect(quiet.components!.activityReachShare).toBe(0);
+  });
+  it('the engine uses the site’s magnetic-local-time offset (§4.1): kpReq per slot follows it', () => {
+    const base = climSite();
+    const kpReqs = (mltOffsetH: number | null) => run(climBundle(), prefs(), { ...base, mltOffsetH }).slots.map((x) => x.kpReq);
+    const none = kpReqs(null);
+    const shifted = kpReqs(3); // 3 h later in MLT moves evening slots into the 21–03 core band (lower penalty)
+    expect(none.some((k) => k != null)).toBe(true);
+    expect(shifted).not.toEqual(none);
+    // Never higher anywhere it moved toward midnight in the evening: the first dark slots get easier.
+    const firstDark = none.findIndex((k) => k != null);
+    expect(shifted[firstDark]!).toBeLessThan(none[firstDark]!);
+  });
+  it('observed or reconstructed (hindsight) activity: no activity disagreement items', () => {
+    const recon = run(climBundle({ gfz: [6, 9, 9, 9, 9, 9, 9, 9, 9, 9], swpc: 6, provOver: { 'p-gfz': { origin: 'reconstructed' } } }), prefs(), climSite());
+    expect(recon.flags).toContain('reconstructed-activity');
+    expect(texts(recon).filter((t) => ACT_RISK.test(t))).toEqual([]);
+    // Smoke check only: observed activity is used only when no forecast exists (§15.7), so there are no GFZ/SWPC
+    // values to compare here anyway. The reconstructed case above is the one that exercises the suppression.
+    const b = climBundle({ gfz: [], swpc: null, extraProv: [prov('p-obs', 'activity', { origin: 'observed' })] });
+    b.activity.scenarios.push(act('observed', 'observed', 'gfz-definitive', 9, 'p-obs'));
+    expect(texts(run(b, prefs(), climSite())).filter((t) => ACT_RISK.test(t))).toEqual([]);
   });
 });

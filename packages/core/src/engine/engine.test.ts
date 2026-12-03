@@ -156,6 +156,24 @@ describe('monotonicity (property tests)', () => {
       expect(run(b).p!, `seed ${seed}`).toBeLessThanOrEqual(before + 1e-12);
     }
   });
+  it('more deterministic cloud never raises p when the ensemble is present (runs with cloud layers)', () => {
+    // Raising a layered run's total cloud (layers unchanged) must not clear the ensemble members (§6, m1).
+    for (let seed = 1; seed <= CASES; seed++) {
+      const r = rng(seed);
+      const b = randomBundle(r);
+      const det = b.sites[0]!.sky.scenarios.filter((s) => s.kind === 'deterministic');
+      for (const d of det) {
+        d.low = d.total.map((t) => (t == null ? null : Math.round(t * r() * 0.6)));
+        d.mid = d.total.map((t) => (t == null ? null : Math.round(t * r() * 0.6)));
+        d.high = d.total.map((t) => (t == null ? null : Math.round(t * r())));
+      }
+      const before = run(b).p!;
+      const d = det[Math.floor(r() * det.length)]!;
+      const i0 = Math.floor(r() * SLOTS);
+      for (let i = i0; i < Math.min(SLOTS, i0 + 12); i++) if (d.total[i] != null) d.total[i] = Math.min(100, d.total[i]! + Math.round(r() * 60));
+      expect(run(b).p!, `seed ${seed}`).toBeLessThanOrEqual(before + 1e-12);
+    }
+  });
   it('a higher kpReq (lower mlat, more light pollution) never raises p', () => {
     for (let seed = 1; seed <= CASES; seed++) {
       const r = rng(seed);

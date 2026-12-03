@@ -72,7 +72,7 @@ export interface Bundle {
   issuedAt: ISODate;
   /** The instant the bundle represents. The engine's `now` for recorded/replay modes. */
   referenceNow: ISODate;
-  methodVersion: string; // "m0"
+  methodVersion: string; // "m1"
 
   /** 30-minute slot grid for sky data and evaluation. slotStart is aligned to :00 or :30 UTC. */
   slotStart: ISODate;
@@ -161,6 +161,8 @@ export interface Site {
   /** Assumed northern-horizon elevation in degrees (5 default, 3 for an open water horizon). */
   horizonDeg: number;
   openWaterNorth: boolean;
+  /** AACGM magnetic local time minus local apparent solar time, hours (pipelines/aacgm); absent on older bundles. */
+  mltOffsetH?: number | null;
   /** Estimated Bortle class; null = light pollution not yet assessed (engine widens the range). */
   bortleEst: number | null;
   access: AccessInfo;
@@ -327,6 +329,12 @@ export interface SiteEvaluation {
   evmHigh: number | null;
 
   confidence: Confidence;
+  /**
+   * §12.2 component verification, over the dark slots after arrival, forecast members only (no climatology):
+   * the activity forecast weight reaching kpReq in at least one slot, and the sky forecast weight with at least
+   * one clear slot. Absent when the result is Can't tell.
+   */
+  components?: { activityReachShare: number; skyClearShare: number };
   slots: SlotView[];
   why: ExplainItem[];
   risks: ExplainItem[];

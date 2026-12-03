@@ -58,6 +58,7 @@ export const siteSchema = z.object({
   mlat: z.number().nullable(),
   horizonDeg: z.number(),
   openWaterNorth: z.boolean(),
+  mltOffsetH: z.number().min(-3).max(3).nullable().optional(),
   bortleEst: z.number().min(1).max(9).nullable(),
   access: accessSchema,
   sourceUrl: z.string().url(),

@@ -35,10 +35,16 @@ provider, or a cron run's CPU creeping towards 10 ms.
   - Every section that shares an invocation adds up, so each section gets its own cron minute.
   - There is a floor of about 4–6 ms per run whatever its size (runtime, fetches, KV heads). Once a run is near
     it, cutting bytes barely helps: going from three ERA5 years to one cut clim from 9 to about 6.
-  - Single runs vary by about 2×: a 0.16 MB sky run measured 11.7 in two of its four regular :05 runs (01:05, 03:05) and 4.0–7.1 otherwise. Its logs (bytes, entries, wall time) show nothing different, so the cause is unknown. Never judge from one
-    sample. Collect several by temporarily adding cron minutes (each Open-Meteo run costs 31 of 10,000 daily
-    calls), then restore the real schedule.
-- **Still unmeasured:** why some sky runs cost 11.7 ms, and an `ens` run whose download fails (it keeps the previous value, so it re-reads 0.5 MB).
+  - Single runs vary by about 2×: a 0.16 MB sky run measured 11–13.8 ms in about a third of its :05 runs and
+    4–9 otherwise. A temporary per-request diagnostic (2026-12-01, since removed) logged body bytes, fetch time
+    and content-encoding for each request. The 11 ms run at 16:05 and the 5 ms run at 15:05 were the same:
+    848/955/608/151,6xx bytes, fetches of 83–180 ms, and encoding `none` for every request (the runtime appears
+    to decompress before the Worker sees the response, so that field tells us nothing). So response size,
+    latency and compression are ruled out. Every run over 10 ms still ended `ok`: Free has not cut one off yet.
+  - Never judge from one sample. Collect several by temporarily adding cron minutes (each Open-Meteo run costs
+    31 of 10,000 daily calls), then restore the real schedule.
+- **Still unmeasured:** what makes some sky runs cost 11–14 ms (not the payload; possibly isolate start-up),
+  and an `ens` run whose download fails (it keeps the previous value, so it re-reads 0.5 MB).
   A sky + ens overlap can't happen: they run at :05 and :25.
 
 **How we found out:** Phase 2 deployment testing, 2026-11-30 to 2026-12-01. Every change above was deployed.

@@ -10,7 +10,7 @@ import {
   forecastSet, kpAt, selectActivity, selectSky, skyForecastSet, disputedSlots, isClear, type ActMember, type ActRole, type ForecastSet, type SkyMember,
 } from '../probability/scenarios.ts';
 import { combine, dedupe, pair, sensitivityRange, setBit, words, type Pairing } from '../probability/pairing.ts';
-import { scoreConfidence } from '../uncertainty/confidence.ts';
+import { activityGaps, scoreConfidence, type ConfidenceInput } from '../uncertainty/confidence.ts';
 import { bundleFreshness, climatologyFreshness, isNonForecastOrigin, judgeProvenance, worstFreshness, type FreshnessKind } from '../freshness/index.ts';
 import { arrivalMs, bestRuns, hoursSinceLocalNoon, leaveByMs, searchSpace, toWindow } from '../window/index.ts';
 import { decideState, pEvalOf } from '../ranking/policy.ts';
@@ -134,7 +134,7 @@ function evaluateSiteWith(sh: Shared, bundle: Bundle, site: Site, drive: DriveEs
   const mlat = site.mlat;
 
   // ─── kpReq per slot (§4) ───
-  const facts = { mlat, lon: site.lon, bortleEst: site.bortleEst, openWaterNorth: site.openWaterNorth, horizonDeg: site.horizonDeg };
+  const facts = { mlat, lon: site.lon, bortleEst: site.bortleEst, openWaterNorth: site.openWaterNorth, horizonDeg: site.horizonDeg, mltOffsetH: site.mltOffsetH ?? null };
   const lpPoint = lightPollutionTerm(site.bortleEst);
   const lpCorners = site.bortleEst === null ? M0.lightPollution.unassessedCorners : [lpPoint];
   const kpReqArr = (delta: number, lp: number): Float64Array => {
@@ -142,8 +142,9 @@ function evaluateSiteWith(sh: Shared, bundle: Bundle, site: Site, drive: DriveEs
     const out = new Float64Array(n).fill(NaN);
     for (let i = 0; i < n; i++) {
       if (dark[i] === 'not-dark') continue;
-      const utcHoursMid = ((slotTime(i) + slotMs / 2) / HOUR) % 24;
-      out[i] = b === null ? Infinity : b + kpReqV0.slotPenalty(facts, { utcHoursMid, dark: dark[i]!, moon: astro[i]!.moon }, lp);
+      const utcMsMid = slotTime(i) + slotMs / 2;
+      const utcHoursMid = (utcMsMid / HOUR) % 24;
+      out[i] = b === null ? Infinity : b + kpReqV0.slotPenalty(facts, { utcHoursMid, utcMsMid, dark: dark[i]!, moon: astro[i]!.moon }, lp);
     }
     return out;
   };
@@ -201,6 +202,8 @@ function evaluateSiteWith(sh: Shared, bundle: Bundle, site: Site, drive: DriveEs
   const reachMasks = actMasks(fs.members, reqPoint);
   const reaches = reachMasks.map((m) => m.some((x) => x !== 0));
   const reachShare = fs.weights.reduce((s, w, k) => s + (reaches[k] ? w : 0), 0);
+  // §12.2 component verification: forecast weight (no climatology) with at least one clear dark slot after arrival.
+  const skyClearShare = skyMasks(skyF.members, M0.clearCeffMax).reduce((s, m, k) => s + (m.some((x) => x !== 0) ? skyF.weights[k]! : 0), 0);
   // For the explanation, count sources (GFZ members, SWPC, persistence) over the slots each applies to.
   const sources: ActMember[] = [...(fs.persistence ? [fs.persistence] : []), ...new Map(fs.members.map((m) => [m.id.split('>').at(-1)!, m.head ? { ...m, head: undefined } : m])).values()];
   const sourceReaches = sources.filter((m) => eligible.some((i) => (m.role !== 'persistence' || i < nowcastUntil) && (kpAt(m, i, blockOf(i)) ?? -1) >= reqPoint[i]!)).length;
@@ -233,12 +236,31 @@ function evaluateSiteWith(sh: Shared, bundle: Bundle, site: Site, drive: DriveEs
   if (site.bortleEst === null) flags.push('light-pollution-unassessed');
   if (ss.truncatedByData) flags.push('window-truncated-by-data');
   const ensUsed = skyF.members.some((m) => m.role === 'ens');
-  if (ensUsed) flags.push('ens-scaled-heuristic');
+  if (ensUsed) flags.push('ens-total-cloud');
   const agedCount = freshness.filter((f) => f.status !== 'fresh').length;
-  const confidence = scoreConfidence({
+  // Ensemble vs deterministic: clear share over the dark slots after arrival (the slots sky.perRun counts).
+  // Like for like: the ensemble only has total cloud, so the deterministic runs are judged on total cloud here too
+  // (their layered ceff would call thin high cloud clear and invent a disagreement). Detector only; p is unchanged.
+  // A slot a member has no value for is left out: missing data is "can't judge", never cloudy or clear.
+  const clearShare = (ms: SkyMember[]) => {
+    let clear = 0;
+    let of = 0;
+    for (const m of ms) for (const i of eligible) { const t = m.total[i]; if (t == null || Number.isNaN(t)) continue; of++; if (t <= M0.clearCeffMax) clear++; }
+    return of ? clear / of : null;
+  };
+  const detShares = sky.det.map((d) => clearShare([d])).filter((x): x is number => x !== null);
+  const ensShare = ensUsed ? clearShare(sky.ens) : null;
+  const ensVsDet = ensShare !== null && detShares.length
+    ? { name: sky.ens.every((m) => m.model.startsWith('ecmwf')) ? 'ECMWF ensemble' : 'cloud ensemble', ens: ensShare, det: detShares.reduce((s, x) => s + x, 0) / detShares.length }
+    : null;
+  const confInput: ConfidenceInput = {
     leadH: leadMin / 60, gfzKp, swpcKp, persistenceKp, ensPresent: ensUsed, detRuns: sky.det.length, agedCount, caps,
     disputedShare: focus.length ? focus.filter((i) => det[i]).length / focus.length : 0,
-  });
+    ensDetGap: ensVsDet ? Math.abs(ensVsDet.ens - ensVsDet.det) : null,
+  };
+  const confidence = scoreConfidence(confInput);
+  // Activity disagreement is told only for forecasts: hindsight or reconstructed activity has nothing to disagree on.
+  const actGaps = reconAct ? { gfzSpread: null, swpcGap: null } : activityGaps(confInput);
 
   // ─── State (§10.2) ───
   const policy = decideState({
@@ -271,11 +293,11 @@ function evaluateSiteWith(sh: Shared, bundle: Bundle, site: Site, drive: DriveEs
   const typical = eligible.map((i) => reqPoint[i]!).filter(Number.isFinite).sort((a, b) => a - b);
   const { why, risks } = explain({
     mlat, kpReqTypical: typical.length ? typical[typical.length >> 1]! : basePoint.kp,
-    activity: { provenanceIds: actProv.map((p) => p.id), members: sources.length, reaching: sourceReaches, usesObserved: fs.usesObserved, gfzMissing: fs.gfzMissing },
+    activity: { provenanceIds: actProv.map((p) => p.id), members: sources.length, reaching: sourceReaches, usesObserved: fs.usesObserved, gfzMissing: fs.gfzMissing, ...actGaps },
     sky: {
       provenanceIds: [...new Set(skyF.members.map((m) => m.provenanceId))],
       perRun: [...sky.det, ...sky.observed].map((d) => ({ id: d.id, observed: sky.observed.includes(d), provenanceId: d.provenanceId, clear: eligible.filter((i) => isClear(d, i, M0.clearCeffMax)).length, of: eligible.length })),
-      disputed: eligible.filter((i) => det[i]).length, ensUsed, usesObserved: skyF.usesObserved,
+      disputed: eligible.filter((i) => det[i]).length, ensUsed, usesObserved: skyF.usesObserved, ensVsDet,
     },
     window, secondChance, evm: point.evm,
     moon: worstMoon, moonIllum: mid !== undefined ? astro[mid]!.moonIllum : null,
@@ -307,6 +329,7 @@ function evaluateSiteWith(sh: Shared, bundle: Bundle, site: Site, drive: DriveEs
     p: point.p, pLow: range.pLow, pHigh: range.pHigh, pEval,
     evmMinutes: point.evm, evmLow: range.evmLow, evmHigh: range.evmHigh,
     confidence, slots: views, why, risks, flags,
+    components: { activityReachShare: reachShare, skyClearShare },
   };
 }
 

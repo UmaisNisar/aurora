@@ -1,11 +1,12 @@
-// Method m0: every tunable of the forecast engine, in one place (FORECASTING_METHODOLOGY.md rev 2).
+// Method m1 (the constant keeps its original name M0): every tunable of the forecast engine, in one place
+// (FORECASTING_METHODOLOGY.md rev 3).
 // Values marked "prior" are guesses waiting for calibration. Changing any value bumps the method version.
 import type { RecState } from '../types/index.ts';
 
 const ENABLED_STATES: readonly RecState[] = ['cant-tell', 'not-worth', 'developing', 'possible', 'promising'];
 
 export const M0 = {
-  methodVersion: 'm0',
+  methodVersion: 'm1',
   policyVersion: 'policy-v0',
   kpReqModelId: 'kpReq-v0',
   methodStatus: 'experimental' as const,
@@ -42,6 +43,9 @@ export const M0 = {
   skyWeights: { withEnsDetTotal: 0.5, withEnsEnsTotal: 0.5, noEnsDetTotal: 1.0 }, // 0.25 each of two runs, 0.5 each without ENS
   lambdaSky: [[12, 0.05], [48, 0.15], [72, 0.3]] as ReadonlyArray<readonly [number, number]>,
   disputedPoints: 40, // deterministic runs differ by > 40 points in ceff
+  // §9 ensemble vs deterministic: their clear shares over the dark slots after arrival differ by > 0.4 (prior).
+  // Lowers sky agreement by one level and adds a "What could go wrong" item; p is unchanged.
+  ensDetDisagreement: 0.4,
 
   // §7 darkness and moon
   notDarkAboveDeg: -12,

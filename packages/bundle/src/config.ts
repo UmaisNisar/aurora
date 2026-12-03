@@ -1,7 +1,7 @@
 // What each bundle is built from. Changing anything here changes the data, so keep it explicit.
 
 export const SLOTS = 72; // 36 h of 30-min slots
-export const METHOD_VERSION = 'm0';
+export const METHOD_VERSION = 'm1';
 export const REGION = 'on';
 
 /** Activity climatology (methodology §5.3): GFZ definitive Kp, 60 nights, ±30 days, 30 earlier years. */

@@ -254,7 +254,7 @@ function outcome(k: KeyDef, o: Outcome, { b, r }: { b: Bundle; r: EvaluationResu
         expect(e.flags, label).toContain('gfz-missing');
         expect(e.confidence.level, label).toBe('low');
       }
-      if (k.prov.includes('om-ens')) expect(e.flags, label).not.toContain('ens-scaled-heuristic');
+      if (k.prov.includes('om-ens')) expect(e.flags, label).not.toContain('ens-total-cloud');
     }
   }
   if (o === 'undated') expect(b.provenance.find((p) => p.id === k.prov[0])?.issuedAt).toBeNull();
