@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { runFile } from '../log/forecast-log.ts';
 import { headline, runVerify } from './run.ts';
 import { OM_MAX_CHUNKS, fetchKpDays, fetchSkyDays, type KpDayFile, type SkyDayFile } from './truth.ts';
 
@@ -175,7 +176,8 @@ describe('runVerify', () => {
 describe('add-only guard', () => {
   const guard = join(import.meta.dirname, 'add-only-guard.mjs');
   const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args], { cwd, encoding: 'utf8' });
-  const check = (cwd: string) => { git(cwd, 'add', '-A'); try { execFileSync(process.execPath, [guard], { cwd, encoding: 'utf8' }); return 'ok'; } catch (e) { return (e as { stdout: string }).stdout; } };
+  const node = (cwd: string, ...args: string[]) => { try { execFileSync(process.execPath, [guard, ...args], { cwd, encoding: 'utf8' }); return 'ok'; } catch (e) { return (e as { stdout: string }).stdout; } };
+  const check = (cwd: string) => { git(cwd, 'add', '-A'); return node(cwd); };
 
   it('passes new files and refuses an edit, a delete or a rename', () => {
     const repo = tmp();
@@ -188,36 +190,96 @@ describe('add-only guard', () => {
     expect(check(repo)).toBe('ok');
     git(repo, 'commit', '-qm', 'second');
     writeFileSync(join(repo, 'truth/kp/a.json'), '3');
-    expect(check(repo)).toMatch(/Refusing to commit.*\nM\ttruth\/kp\/a\.json/s);
+    expect(check(repo)).toMatch(/Refusing to publish.*\nM\ttruth\/kp\/a\.json/s);
     git(repo, 'checkout', '--', '.');
     git(repo, 'reset', '-q');
     git(repo, 'mv', 'truth/kp/b.json', 'truth/kp/c.json');
     expect(check(repo)).toMatch(/D\ttruth\/kp\/b\.json/);
   });
+
+  it('incoming: accepts only allowed paths, and no dot file or folder anywhere in the artifact', () => {
+    const RUN_FILE = String.raw`^\d{4}/\d{2}/\d{2}/\d{6}Z(-\d+)?\.jsonl$`;
+    const dir = tmp();
+    const put = (rel: string) => { mkdirSync(join(dir, rel, '..'), { recursive: true }); writeFileSync(join(dir, rel), '{}\n'); };
+    put('2026/12/03/042123Z.jsonl');
+    put('2026/12/03/042123Z-77.jsonl');
+    expect(node(dir, 'incoming', dir, RUN_FILE)).toBe('ok');
+    put('.git/config');
+    put('2026/12/03/notes.txt');
+    put('2026/.hooks/x.jsonl');
+    const out = node(dir, 'incoming', dir, RUN_FILE);
+    expect(out).toMatch(/^::error::Refusing to publish/);
+    expect(out.split('\n').slice(1).filter(Boolean).sort()).toEqual(['not allowed\t.git', 'not allowed\t2026/.hooks', 'unexpected path\t2026/12/03/notes.txt']);
+  });
 });
 
 describe('the two workflows that push to forecast-log', () => {
   const yml = (name: string) => readFileSync(join(import.meta.dirname, `../../.github/workflows/${name}.yml`), 'utf8');
+  /** The text before `jobs:` and each job's block (comment lines dropped), keyed by job id. */
+  const parts = (name: string) => {
+    const [top, rest] = yml(name).replace(/^\s*#.*\n/gm, '').split(/^jobs:\n/m);
+    const jobs = Object.fromEntries(rest!.split(/^(?= {2}[\w-]+:\n)/m).map((b) => [/^ {2}([\w-]+):/.exec(b)![1]!, b]));
+    return { top: top!, jobs };
+  };
+  const steps = (job: string) => job.split(/^ {6}- /m).slice(1);
   const hours = (spec: string) => new Set(spec.split(',').flatMap((part) => {
     const [a, b] = part.split('-').map(Number);
     return Array.from({ length: (b ?? a!) - a! + 1 }, (_, k) => a! + k);
   }));
 
-  it('share one concurrency group, and verify runs in an hour the logger never uses, nor the hour around it', () => {
-    const group = (s: string) => /concurrency:\s*\n\s*group: (\S+)\s*\n\s*cancel-in-progress: false/.exec(s)?.[1];
-    expect(group(yml('verify'))).toBe('forecast-log');
-    expect(group(yml('forecast-log'))).toBe('forecast-log');
+  it('share one workflow-level concurrency group, and verify runs in an hour the logger never uses, nor the hour around it', () => {
+    for (const name of ['verify', 'forecast-log']) {
+      const { top, jobs } = parts(name);
+      expect(top).toMatch(/^concurrency:\n {2}group: forecast-log\n {2}cancel-in-progress: false$/m);
+      expect(Object.values(jobs).join('')).not.toMatch(/concurrency:/);
+    }
     const logHours = hours(/cron: '47 ([\d,-]+) \* \* \*'/.exec(yml('forecast-log'))![1]!);
     const [, min, hour] = /cron: '(\d+) (\d+) \* \* \*'/.exec(yml('verify'))!.map(Number);
     expect(min).not.toBe(0);
     for (const h of [hour! - 1, hour!, hour! + 1]) expect(logHours.has((h + 24) % 24), `logger runs at ${h}:47`).toBe(false);
   });
 
-  it('use the Node-24 majors of checkout and setup-node, without stored credentials', () => {
+  it.each(['verify', 'forecast-log'])('%s: the build job runs the code with a read-only token and no token in any env', (name) => {
+    const { top, jobs } = parts(name);
+    expect(Object.keys(jobs)).toEqual(['build', 'publish']);
+    expect(top).toMatch(/^permissions:\n {2}contents: read$/m);
+    expect(jobs.build).toMatch(/^ {4}permissions:\n {6}contents: read\n/m);
+    expect(jobs.build).not.toMatch(/contents: write|secrets\.|github\.token|GH_TOKEN|GITHUB_TOKEN/);
+    expect(jobs.build).toMatch(/npm ci/);
+  });
+
+  it.each(['verify', 'forecast-log'])('%s: the publish job never runs npm or the default branch\'s code, and pushes with hooks off', (name) => {
+    const { jobs } = parts(name);
+    const pub = jobs.publish!;
+    expect(pub).toMatch(/^ {4}needs: build\n/m);
+    expect(pub).toMatch(/^ {4}permissions:\n {6}contents: write\n/m);
+    expect(pub).not.toMatch(/\bnpm\b|\bnpx\b|\btsx\b|setup-node/);
+    const checkouts = steps(pub).filter((s) => s.startsWith('uses: actions/checkout'));
+    expect(checkouts.length).toBe(1);
+    for (const c of checkouts) expect(c).toMatch(/\n {10}ref: forecast-log\n/);
+    expect(pub).toMatch(/contents\/scripts\/verify\/add-only-guard\.mjs\?ref=\$GITHUB_SHA/);
+    expect(pub.indexOf('guard.mjs" incoming')).toBeGreaterThan(-1);
+    expect(pub.indexOf('guard.mjs" incoming')).toBeLessThan(pub.indexOf('cp -R'));
+    expect(pub).toMatch(/G="git -c core\.hooksPath=\/dev\/null -c core\.fsmonitor=false"\n.*\n.*\n\s+\$G -c "http\.\$GITHUB_SERVER_URL\/\.extraheader=AUTHORIZATION: basic \$B64" push/);
+  });
+
+  it('the publish allow-lists accept exactly what the logger and the runner write', () => {
+    const allow = (name: string) => new RegExp(/guard\.mjs" incoming "\$RUNNER_TEMP\/new" '([^']+)'/.exec(parts(name).jobs.publish!)![1]!);
+    const logged = runFile('', '2026-12-03T04:21:23Z').replaceAll('\\', '/').replace(/^\//, '');
+    expect([logged, logged.replace('.jsonl', '-4242.jsonl')].map((f) => allow('forecast-log').test(f))).toEqual([true, true]);
+    const verified = ['truth/kp/2026-12-03.definitive.json', 'truth/kp/2026-12-04.provisional.json', 'truth/sky/2026-12-03.20261210T102300Z.json',
+      'reports/2026-12-10/verification.json', 'reports/2026-12-10/index.html'];
+    expect(verified.map((f) => allow('verify').test(f))).toEqual(verified.map(() => true));
+    expect(['truth/kp/x.json', 'reports/2026-12-10/a.js', '2026/12/03/042123Z.jsonl'].some((f) => allow('verify').test(f))).toBe(false);
+    expect(allow('forecast-log').test('truth/kp/2026-12-03.definitive.json')).toBe(false);
+  });
+
+  it('use the Node-24 majors of checkout and setup-node, and no checkout keeps credentials', () => {
     for (const name of ['verify', 'forecast-log']) {
       const s = yml(name);
-      expect(s.match(/uses: actions\/\S+/g)).toEqual(['uses: actions/checkout@v5', 'uses: actions/setup-node@v5']);
-      expect(s).toMatch(/actions\/checkout@v5\n(?:\s+if: .*\n)?\s+with:\n\s+persist-credentials: false/);
+      for (const u of s.match(/uses: actions\/(checkout|setup-node)@\S+/g)!) expect(u).toMatch(/@v5$/);
+      const { jobs } = parts(name);
+      for (const st of Object.values(jobs).flatMap(steps).filter((x) => x.startsWith('uses: actions/checkout'))) expect(st).toMatch(/persist-credentials: false/);
     }
   });
 });

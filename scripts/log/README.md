@@ -19,14 +19,23 @@ The records are later scored against GFZ definitive Kp (activity) and ERA5 cloud
 matches, and so does one that GitHub delays by up to 43 min. `due.test.ts` checks the cron line against every
 pair of 2026–2027.
 
-1. A gate fetches `due.mjs` alone and exits when nothing is due: 6 of the 14 hours are only due in the other DST
-   period. All year, 8 hours a day have something due, 12 pairs a day, so an on-time schedule logs each pair once.
-   About 420 runs a month: ~240 full runs (2–3 billed min) and ~180 early exits (1 billed min), roughly 660–900 of
-   the 2,000 free minutes of a private repo.
-2. Otherwise the workflow runs `npm ci`, `npm run bundles`, then the logger.
-3. The logger writes one new file per run, `YYYY/MM/DD/HHMMSSZ.jsonl` (UTC time of the run), on the orphan branch `forecast-log`.
-   The commit step refuses anything but new files: no edit, delete or rename of an earlier run's file. The write token
-   reaches only the fetch and push steps; checkout keeps no credentials, so `npm ci` scripts never see it.
+1. The `build` job (read-only token, no token in any env) makes a shallow checkout, runs `due.mjs` and exits when
+   nothing is due: 6 of the 14 hours are only due in the other DST period. All year, 8 hours a day have something
+   due, 12 pairs a day, so an on-time schedule logs each pair once.
+2. Otherwise it runs `npm ci`, `npm run bundles`, then the logger, which writes one new file,
+   `YYYY/MM/DD/HHMMSSZ.jsonl` (UTC time of the run), into a fresh directory uploaded as an artifact. The upload also
+   runs after a failed logger run, so its error line is published.
+3. The `publish` job (contents: write) never runs npm or the repo's code. It checks out only `forecast-log`, fetches
+   `scripts/verify/add-only-guard.mjs` at the run's commit through the API, and refuses an artifact with anything but
+   run-file paths (no dot files or links) and a commit with anything but new files: no edit, delete or rename of an
+   earlier run's file. It commits and pushes with `core.hooksPath=/dev/null` and `core.fsmonitor=false`; the token is
+   passed only to that push (http extraheader, masked). So no dependency code shares a workspace or `.git` with it.
+4. `forecast-log.yml` and `verify.yml` share the workflow-level concurrency group `forecast-log`: one run of either at a
+   time, so their pushes never race (`scripts/verify/verify.test.ts`).
+
+About 420 runs a month: ~240 full runs (build 2–3 billed min plus publish 1 min) and ~180 early exits (1 billed min;
+publish is skipped and not billed), roughly 900–1,140 billed minutes a month. With the verification report (90–180,
+`scripts/verify/README.md`) the total is about 1,000–1,320, under the 2,000 free minutes of a private repo.
 
 Each run reads `data/bundles/sites.json` (the live catalog, written by `npm run bundles` from
 `data/sites/forecast-sites.json`), fetches every `/v1/snapshot/<section>` that catalog uses (its point shards:

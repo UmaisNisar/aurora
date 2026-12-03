@@ -3,9 +3,16 @@
 # reports/YYYY-MM-DD/ to that branch. Uses only the built-in GITHUB_TOKEN. Scheduled runs only fire from the default
 # branch.
 #
-# No race with forecast-log.yml: both workflows push to `forecast-log`, so both use the concurrency group
-# `forecast-log` (one run at a time across the two), and this one runs at 10:23 UTC, in the 05–11 UTC gap the logger
-# never uses (scripts/verify/verify.test.ts checks both).
+# Two jobs, so dependency code never shares a workspace (or a .git) with the write token:
+# - build: read-only token, no token in any env. npm ci, then the runner reads a read-only checkout of forecast-log
+#   and writes only new files to a fresh directory, uploaded as an artifact.
+# - publish: contents: write, never runs npm or repo code except the add-only guard, fetched at this run's commit.
+#   Checks the artifact (only truth/report paths, no dot files or links), adds it to a clean checkout of
+#   forecast-log, refuses anything but new files, commits and pushes with hooks and fsmonitor off.
+#
+# No race with forecast-log.yml: both push to `forecast-log`, so both use the workflow-level concurrency group
+# `forecast-log` (one run of either at a time, build and publish together), and this one runs at 10:23 UTC, in the
+# 05–11 UTC gap the logger never uses (scripts/verify/verify.test.ts checks both).
 name: verify
 
 on:
@@ -14,66 +21,104 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: forecast-log
   cancel-in-progress: false
 
 jobs:
-  verify:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      files: ${{ steps.files.outputs.files }}
     steps:
-      # No stored credentials: npm install scripts and the runner never see the write token. Only the steps that talk
-      # to the forecast-log branch get it, through their own env.
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
+      - uses: actions/checkout@v5
+        id: log
+        continue-on-error: true # no forecast-log branch yet: nothing to verify
+        with:
+          ref: forecast-log
+          path: log
+          persist-credentials: false
+
       - uses: actions/setup-node@v5
+        if: steps.log.outcome == 'success'
         with:
           node-version: 24
           cache: npm
 
       - name: Install
+        if: steps.log.outcome == 'success'
         run: npm ci --no-audit --no-fund
 
-      - name: Open the forecast-log branch
-        id: branch
+      - name: Fetch missing truth and write the report
+        if: steps.log.outcome == 'success'
+        run: npx tsx scripts/verify/run.ts --log log --out "$RUNNER_TEMP/new"
+
+      # Also after a failed runner, so truth fetched before the failure is kept.
+      - name: Any new file?
+        id: files
+        if: ${{ !cancelled() && steps.log.outcome == 'success' }}
+        run: if [ -n "$(find "$RUNNER_TEMP/new" -type f 2>/dev/null | head -n 1)" ]; then echo "files=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.files.outputs.files == 'true' }}
+        with:
+          name: new-files
+          path: ${{ runner.temp }}/new
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.files == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: forecast-log
+          path: log
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: new-files
+          path: ${{ runner.temp }}/new
+
+      - name: Fetch the add-only guard at this run's commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$B64"
-          AUTH="http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $B64"
-          if ! git -c "$AUTH" ls-remote --exit-code --heads origin forecast-log > /dev/null; then
-            echo "No forecast-log branch yet: nothing to verify."; echo "exists=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          git -c "$AUTH" fetch --no-tags --depth=1 origin forecast-log
-          git worktree add --detach log FETCH_HEAD
-          echo "exists=true" >> "$GITHUB_OUTPUT"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/scripts/verify/add-only-guard.mjs?ref=$GITHUB_SHA" -o "$RUNNER_TEMP/guard.mjs"
 
-      - name: Fetch missing truth and write the report
-        if: steps.branch.outputs.exists == 'true'
-        run: npx tsx scripts/verify/run.ts --log log --out log
-
-      # Also after a failed runner, so truth fetched before the failure is kept. A commit may only add files.
-      - name: Refuse anything but new files
+      - name: Add the new truth and report files; refuse anything else
         id: guard
-        if: ${{ !cancelled() && steps.branch.outputs.exists == 'true' }}
-        working-directory: log
         run: |
-          git add -A
-          if git diff --cached --quiet; then echo "Nothing new to commit."; echo "commit=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          node "$GITHUB_WORKSPACE/scripts/verify/add-only-guard.mjs"
+          node "$RUNNER_TEMP/guard.mjs" incoming "$RUNNER_TEMP/new" '^(truth/(kp|sky)/\d{4}-\d{2}-\d{2}\.[\w.]+\.json|reports/\d{4}-\d{2}-\d{2}/(verification\.json|index\.html))$'
+          cp -R "$RUNNER_TEMP/new/." log/
+          cd log
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
+          if git -c core.fsmonitor=false diff --cached --quiet; then echo "Nothing new to commit."; exit 0; fi
+          node "$RUNNER_TEMP/guard.mjs"
           echo "commit=true" >> "$GITHUB_OUTPUT"
 
       - name: Commit and push the new truth and report files
-        if: ${{ !cancelled() && steps.guard.outputs.commit == 'true' }}
+        if: steps.guard.outputs.commit == 'true'
         working-directory: log
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git -c user.name=aurora-verify -c user.email=verify@aurora.invalid commit -q -m "verification $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          G="git -c core.hooksPath=/dev/null -c core.fsmonitor=false"
+          $G -c user.name=aurora-verify -c user.email=verify@aurora.invalid commit -q -m "verification $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$B64"
-          git -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $B64" push -q origin HEAD:forecast-log
+          $G -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $B64" push -q origin HEAD:forecast-log

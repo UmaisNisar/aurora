@@ -58,16 +58,26 @@ A day is the UTC day: both standard windows of a night fall in one UTC day (01:0
   **62 weighted calls per run** for the 62 forecast sites. The cap is 2 chunks a run: at most **124 weighted calls**.
   That is far below the 10,000 a day of the free tier. (Checked live: 31 locations, 1 day, 3 variables billed 31.)
 - **GFZ:** at most one request per run.
-- **GitHub Actions:** one run a day. Install takes about 1 min. Report building grows linearly with the log
-  (measured locally: 12 s for a month of log, about 105 s for three months). That is about 2 billed minutes a run
-  now (**~60 min a month**), rising to about 4–5 min a run after a season (~150 min a month). With the logger's
-  660–900 min, the total stays under the 2,000 free minutes. A run is capped at 20 min.
+- **GitHub Actions:** one run a day, two jobs. The build job installs in about 1 min. Report building grows linearly
+  with the log (measured locally: 12 s for a month of log, about 105 s for three months). The publish job adds 1
+  billed min. That is about 3 billed minutes a run now (**~90 min a month**), rising to about 5–6 min a run after a
+  season (~180 min a month). With the logger's 900–1,140 min, the total is about 1,000–1,320, under the 2,000 free
+  minutes. The build job is capped at 20 min.
 
 ## Workflow and the race with the logger
 
 `.github/workflows/verify.yml` runs at 10:23 UTC daily (and on demand). It follows `forecast-log.yml`: the checkout
-keeps no credentials, the token reaches only the fetch and push steps through an http extraheader with `add-mask`,
-and `add-only-guard.mjs` refuses a commit with anything but new files.
+keeps no credentials, and it is split in two jobs so dependency code never shares a workspace or `.git` with the write
+token:
+
+- `build` (contents: read, no token in any env): checks out the code and, read-only, `forecast-log` into `log/`; runs
+  `npm ci` and the runner with `--out` a fresh directory; uploads only the new files as an artifact (1-day retention),
+  also after a failed runner so truth fetched before the failure is kept.
+- `publish` (contents: write, `needs: build`, skipped when there is nothing new): never runs npm or the repo's code.
+  It checks out `forecast-log` alone, fetches `add-only-guard.mjs` at the run's commit through the API, refuses an
+  artifact with any dot file, link or path outside `truth/` and `reports/<date>/` (`incoming` mode), copies it in,
+  refuses a commit with anything but new files, and commits and pushes with `core.hooksPath=/dev/null` and
+  `core.fsmonitor=false`, the token only in the push's http extraheader (masked).
 
 Both workflows push to `forecast-log`. They share the concurrency group `forecast-log`, so only one of them runs at a
 time, and 10:23 UTC falls in the 05–11 UTC gap the logger never uses. `verify.test.ts` checks both. One GitHub caveat:

@@ -1,8 +1,15 @@
 # Systematic forecast log (methodology §12.1; scripts/log/README.md). Every due pair falls on a whole UTC hour;
 # the job runs 13 min before it (:47), so a GitHub delay of up to 43 min still lands inside the ±30 min match.
 # Only the 14 UTC hours that can be due in either EST or EDT are scheduled (scripts/log/due.test.ts checks the
-# list against a whole year); hours not due in the current DST period stop after reading one file, before any
-# checkout or npm ci. Records are appended to the orphan branch `forecast-log`.
+# list against a whole year); hours not due in the current DST period stop after a shallow checkout and one
+# node call, before setup-node or npm ci. Records are appended to the orphan branch `forecast-log`.
+#
+# Two jobs, so dependency code never shares a workspace (or a .git) with the write token:
+# - build: read-only token, no token in any env. npm ci, bundles and the logger write the new run file to a fresh
+#   directory, uploaded as an artifact.
+# - publish: contents: write, never runs npm or repo code except the add-only guard, fetched at this run's commit.
+#   Checks the artifact (only run-file paths, no dot files or links), adds it to a clean checkout of forecast-log,
+#   refuses anything but new files, commits and pushes with hooks and fsmonitor off.
 # Uses only the built-in GITHUB_TOKEN. Scheduled runs only fire from the default branch.
 name: forecast-log
 
@@ -12,32 +19,30 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
+# Shared with verify.yml, which also pushes to forecast-log: one run of either workflow at a time.
 concurrency:
   group: forecast-log
   cancel-in-progress: false
 
 jobs:
-  log:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      at: ${{ steps.due.outputs.at }}
+      files: ${{ steps.files.outputs.files }}
     steps:
-      - name: Is any (window, lead) pair due?
-        id: due
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/scripts/log/due.mjs?ref=$GITHUB_SHA" -o "$RUNNER_TEMP/due.mjs"
-          node "$RUNNER_TEMP/due.mjs"
-
-      # No stored credentials: npm install scripts and the logger run without the write token. Only the two steps
-      # that talk to the forecast-log branch get it, through their own env.
       - uses: actions/checkout@v5
-        if: steps.due.outputs.due == 'true'
         with:
           persist-credentials: false
+
+      - name: Is any (window, lead) pair due?
+        id: due
+        run: node scripts/log/due.mjs
 
       - uses: actions/setup-node@v5
         if: steps.due.outputs.due == 'true'
@@ -51,42 +56,74 @@ jobs:
           npm ci --no-audit --no-fund
           npm run bundles
 
-      - name: Open the forecast-log branch
-        id: branch
+      - name: Log the forecasts
         if: steps.due.outputs.due == 'true'
+        run: npx tsx scripts/log/forecast-log.ts --out "$RUNNER_TEMP/new" --due-at "${{ steps.due.outputs.at }}"
+
+      # Also after a failed logger run, so its error line is published.
+      - name: Any new file?
+        id: files
+        if: ${{ !cancelled() && steps.due.outputs.due == 'true' }}
+        run: if [ -n "$(find "$RUNNER_TEMP/new" -type f 2>/dev/null | head -n 1)" ]; then echo "files=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.files.outputs.files == 'true' }}
+        with:
+          name: new-files
+          path: ${{ runner.temp }}/new
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.files == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        id: branch
+        continue-on-error: true # the very first run: no forecast-log branch yet
+        with:
+          ref: forecast-log
+          path: log
+          persist-credentials: false
+
+      - name: Start the orphan branch
+        if: steps.branch.outcome != 'success'
+        run: rm -rf log && git init -q log && git -C log checkout -q --orphan forecast-log
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: new-files
+          path: ${{ runner.temp }}/new
+
+      - name: Fetch the add-only guard at this run's commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$B64"
-          AUTH="http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $B64"
-          if git -c "$AUTH" ls-remote --exit-code --heads origin forecast-log > /dev/null; then
-            git -c "$AUTH" fetch --no-tags --depth=1 origin forecast-log
-            git worktree add --detach log FETCH_HEAD
-          else
-            git worktree add --detach log
-            git -C log checkout -q --orphan forecast-log
-            git -C log rm -rfq .
-          fi
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/scripts/verify/add-only-guard.mjs?ref=$GITHUB_SHA" -o "$RUNNER_TEMP/guard.mjs"
 
-      - name: Log the forecasts
-        if: steps.due.outputs.due == 'true'
-        run: npx tsx scripts/log/forecast-log.ts --out log --due-at "${{ steps.due.outputs.at }}"
+      - name: Add the new run file; refuse anything else
+        id: guard
+        run: |
+          node "$RUNNER_TEMP/guard.mjs" incoming "$RUNNER_TEMP/new" '^\d{4}/\d{2}/\d{2}/\d{6}Z(-\d+)?\.jsonl$'
+          cp -R "$RUNNER_TEMP/new/." log/
+          cd log
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
+          if git -c core.fsmonitor=false diff --cached --quiet; then echo "Nothing new to commit."; exit 0; fi
+          node "$RUNNER_TEMP/guard.mjs"
+          echo "commit=true" >> "$GITHUB_OUTPUT"
 
-      # Also after a failed logger run, so its error line is kept. Each run writes one new file; a commit may only
-      # add files (no edit, delete or rename of an existing one).
       - name: Commit and push the new run file
-        if: ${{ !cancelled() && steps.due.outputs.due == 'true' && steps.branch.outcome == 'success' }}
+        if: steps.guard.outputs.commit == 'true'
         working-directory: log
         env:
           GH_TOKEN: ${{ github.token }}
+          AT: ${{ needs.build.outputs.at }}
         run: |
-          git add -A
-          if git diff --cached --quiet; then echo "Nothing new to commit."; exit 0; fi
-          if git diff --cached --name-status --no-renames | grep -qv '^A'; then
-            echo "::error::Refusing to commit: only new run files may be added."
-            git diff --cached --name-status --no-renames
-            exit 1
-          fi
-          git -c user.name=aurora-forecast-log -c user.email=forecast-log@aurora.invalid commit -q -m "forecast log ${{ steps.due.outputs.at }}"
+          G="git -c core.hooksPath=/dev/null -c core.fsmonitor=false"
+          $G -c user.name=aurora-forecast-log -c user.email=forecast-log@aurora.invalid commit -q -m "forecast log $AT"
           B64=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$B64"
-          git -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $B64" push -q origin HEAD:forecast-log
+          $G -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $B64" push -q origin HEAD:forecast-log
