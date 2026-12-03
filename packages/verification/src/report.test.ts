@@ -44,4 +44,10 @@ describe('report', () => {
     expect(html).toMatch(/<svg [^>]*>.*<circle /);
     expect(html).not.toMatch(/<script|<link|<img|src=|href=|@import|url\(/i);
   });
+
+  it('carries the caller notes into the JSON and the page, escaped', () => {
+    const r = buildReport(empty, { generatedAt: '2026-12-03T06:00:00Z', notes: ['visibility is not verified <ERA5>'] });
+    expect(r.notes).toEqual(['visibility is not verified <ERA5>']);
+    expect(renderReportHtml(r)).toContain('<li>visibility is not verified &lt;ERA5&gt;</li>');
+  });
 });

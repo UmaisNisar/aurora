@@ -45,6 +45,7 @@ export function renderReportHtml(r: VerificationReport): string {
     + `<title>Aurora verification ${esc(r.generatedAt.slice(0, 10))}</title><style>body{font:14px/1.45 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:16px;color:#111;background:#fff}`
     + `section{border-top:1px solid #ddd;padding:8px 0}table{border-collapse:collapse;margin:6px 0}th,td{padding:2px 8px;text-align:left;border-bottom:1px solid #eee}.empty,.note{color:#666}.pass{color:#166534}</style></head><body>`
     + `<h1>Forecast verification</h1><p>Generated ${esc(r.generatedAt)}. Component verification of the systematic forecast log (methodology §12.2). Experimental: nothing here changes the app.</p>`
+    + (r.notes.length ? `<h2>Truth</h2><ul>${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '')
     + `<h2>Sample size</h2><ul>${sizes}<li>log lines ${k.lines}: ${k.duplicates} duplicates, ${k.cantTell} Can't tell, ${k.nullComponents} without components, ${k.errorLines} error lines, ${k.malformed} malformed, ${k.outsideLeadBins} outside the lead bins</li>`
     + `<li>not yet matured (truth does not cover the window): activity ${k.activity.immature}, sky ${k.sky.immature}; sky darkness unknown: ${k.sky.darknessUnknown}; unusable truth values: ${k.badTruth}</li></ul>`
     + `<p>BSS reference: ${esc(r.reference)}. 95% intervals: percentile block bootstrap by ${r.bootstrap.unit}, ${r.bootstrap.resamples} resamples, seed ${r.bootstrap.seed}. Event night: ${esc(r.eventNightDefinition)}</p>`

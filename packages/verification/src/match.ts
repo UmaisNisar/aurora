@@ -1,11 +1,16 @@
 // Matching forecast-log records (scripts/log/record.ts, schema 1 or 2) with truth into component outcome pairs (§12.2).
 //
-// Darkness is not a field of the record. It is read from `kpReq`: the engine sets kpReq only for slots that are
-// not 'not-dark' (evaluate.ts kpReqArr), and its penalties are finite, so in a record without the flag
+// Darkness: a schema-2 record carries the engine's own per-slot `dark` flag, and matching reads it. Schema 1 has
+// no flag, so darkness is inferred from `kpReq`: the engine sets kpReq only for slots that are not 'not-dark'
+// (evaluate.ts kpReqArr), and its penalties are finite, so in a schema-1 record without the flag
 // 'not-reachable-by-model' a slot is dark exactly when kpReq is not null. With that flag kpReq is null in every
 // slot: the activity outcome is still defined (an infinite requirement is never reached), the sky outcome is not,
-// and such records are counted as `darknessUnknown` and left out of the sky stream. Astronomy is never recomputed.
-import { M0 } from '@aurora/core';
+// and such schema-1 records are counted as `darknessUnknown` and left out of the sky stream. Astronomy is never
+// recomputed.
+//
+// Sky truth is the engine's effective cloud (effectiveCloudPct: max(low, mid, 0.5·high)) of the truth layers, clear at
+// ≤ M0.clearCeffMax like the engine's isClear. The truth has no visibility, so that part of isClear is not verified.
+import { M0, effectiveCloudPct } from '@aurora/core';
 import type { Outcome } from './scores.ts';
 
 const HOUR = 3_600_000;
@@ -15,20 +20,21 @@ export interface LogRecordInput {
   schema: 1 | 2;
   loggedAt: string;
   siteId: string;
-  siteSetVersion?: string;
+  siteSetVersion?: string | null;
   windowStart: string;
   windowEnd: string;
   leadTargetH: number;
   state: string;
   flags: string[];
   components: { activityReachShare: number | null; skyClearShare: number | null } | null;
-  slots: { time: string; kpReq: number | null }[];
+  /** `dark` is required in schema 2 and absent in schema 1. */
+  slots: { time: string; kpReq: number | null; dark?: boolean }[];
 }
 
 /** Observed 3-hourly Kp for the UTC block starting at blockStart (00, 03, …, 21 UTC). */
 export interface KpTruth { blockStart: string; kp: number; provisional: boolean }
-/** Total cloud (percent) for the UTC hour starting at `time` at a forecast site. A 30-min slot uses the hour it starts in. */
-export interface CloudTruth { siteId: string; time: string; totalCloudPct: number; provisional: boolean }
+/** Cloud layers (percent) for the UTC hour starting at `time` at a forecast site. A 30-min slot uses the hour it starts in. */
+export interface CloudTruth { siteId: string; time: string; lowPct: number; midPct: number; highPct: number; provisional: boolean }
 
 export type Component = 'activity' | 'sky';
 export type LeadBin = '0-6h' | '6-24h' | '24-72h';
@@ -86,7 +92,8 @@ function isRecord(x: unknown): x is LogRecordInput {
     && (c === null || (typeof c === 'object' && c !== undefined && isShare(c.activityReachShare) && isShare(c.skyClearShare)))
     && Array.isArray(r.slots) && r.slots.every((s: unknown) => {
       const t = s as Record<string, unknown> | null;
-      return t !== null && typeof t === 'object' && isIso(t.time) && (t.kpReq === null || typeof t.kpReq === 'number');
+      return t !== null && typeof t === 'object' && isIso(t.time) && (t.kpReq === null || typeof t.kpReq === 'number')
+        && (r.schema === 1 || typeof t.dark === 'boolean');
     });
 }
 
@@ -112,7 +119,9 @@ export function matchRecords(lines: readonly unknown[], truth: { kp: readonly Kp
   };
   const bad = { n: 0 };
   const kp = index(truth.kp, (t) => (isIso(t.blockStart) ? floorTo(t.blockStart, 3 * HOUR) : null), (t) => t.kp, (v) => v >= 0 && v <= 9, (t) => t.provisional, bad);
-  const cloud = index(truth.cloud, (t) => (isIso(t.time) && typeof t.siteId === 'string' ? `${t.siteId}|${floorTo(t.time, HOUR)}` : null), (t) => t.totalCloudPct, (v) => v >= 0 && v <= 100, (t) => t.provisional, bad);
+  const pct = (v: unknown) => typeof v === 'number' && v >= 0 && v <= 100;
+  const ceff = (t: CloudTruth) => (pct(t.lowPct) && pct(t.midPct) && pct(t.highPct) ? effectiveCloudPct(t.lowPct, t.midPct, t.highPct) : NaN);
+  const cloud = index(truth.cloud, (t) => (isIso(t.time) && typeof t.siteId === 'string' ? `${t.siteId}|${floorTo(t.time, HOUR)}` : null), ceff, (v) => v >= 0 && v <= 100, (t) => t.provisional, bad);
   counts.badTruth = bad.n;
 
   // Dedupe on (siteId, windowStart, leadTargetH), keeping the earliest loggedAt (the run made at the nominal lead).
@@ -139,16 +148,18 @@ export function matchRecords(lines: readonly unknown[], truth: { kp: readonly Kp
       counts[component][prov ? 'provisional' : 'scored']++;
     };
 
-    // Activity: observed Kp of the slot's 3-h block ≥ the slot's kpReq, in any slot where kpReq is set (dark).
+    const dark = r.slots.map((s) => (r.schema === 2 ? s.dark === true : s.kpReq !== null));
+
+    // Activity: observed Kp of the slot's 3-h block ≥ the slot's kpReq, in any dark slot (kpReq null: never reached).
     const kps = r.slots.map((s) => kp.get(floorTo(s.time, 3 * HOUR)!));
     if (kps.some((t) => !t)) counts.activity.immature++;
-    else push('activity', c.activityReachShare, r.slots.some((s, i) => s.kpReq !== null && kps[i]!.value >= s.kpReq), kps.some((t) => t!.provisional));
+    else push('activity', c.activityReachShare, r.slots.some((s, i) => dark[i] && s.kpReq !== null && kps[i]!.value >= s.kpReq), kps.some((t) => t!.provisional));
 
-    // Sky: truth total cloud at or below the engine's clear threshold (ceff ≤ M0.clearCeffMax) in any dark slot.
-    if (r.flags.includes('not-reachable-by-model')) { counts.sky.darknessUnknown++; continue; }
+    // Sky: truth effective cloud at or below the engine's clear threshold (ceff ≤ M0.clearCeffMax) in any dark slot.
+    if (r.schema === 1 && r.flags.includes('not-reachable-by-model')) { counts.sky.darknessUnknown++; continue; }
     const clouds = r.slots.map((s) => cloud.get(`${r.siteId}|${floorTo(s.time, HOUR)}`));
     if (clouds.some((t) => !t)) counts.sky.immature++;
-    else push('sky', c.skyClearShare, r.slots.some((s, i) => s.kpReq !== null && clouds[i]!.value <= M0.clearCeffMax), clouds.some((t) => t!.provisional));
+    else push('sky', c.skyClearShare, r.slots.some((s, i) => dark[i] && clouds[i]!.value <= M0.clearCeffMax), clouds.some((t) => t!.provisional));
   }
   return { pairs, counts };
 }

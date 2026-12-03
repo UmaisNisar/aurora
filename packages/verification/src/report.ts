@@ -26,6 +26,8 @@ export interface VerificationReport {
   reference: string;
   bootstrap: { resamples: number; seed: number; level: number; unit: 'night' };
   eventNightDefinition: string;
+  /** What the truth is and what it cannot check (the caller states it, e.g. "visibility is not verified"). */
+  notes: string[];
   counts: MatchCounts;
   cells: ReportCell[];
 }
@@ -37,7 +39,7 @@ export const EVENT_NIGHT_DEFINITION =
 const COMPONENTS: readonly Component[] = ['activity', 'sky'];
 const STREAMS: readonly Stream[] = ['definitive', 'provisional'];
 
-export function buildReport(match: { pairs: readonly MatchedPair[]; counts: MatchCounts }, opts: BootstrapOptions & { generatedAt: string }): VerificationReport {
+export function buildReport(match: { pairs: readonly MatchedPair[]; counts: MatchCounts }, opts: BootstrapOptions & { generatedAt: string; notes?: readonly string[] }): VerificationReport {
   const boot = { resamples: opts.resamples ?? BOOTSTRAP_DEFAULTS.resamples, seed: opts.seed ?? BOOTSTRAP_DEFAULTS.seed, level: opts.level ?? BOOTSTRAP_DEFAULTS.level };
   const cells: ReportCell[] = [];
   for (const stream of STREAMS) for (const component of COMPONENTS) for (const { id: leadBin } of LEAD_BINS) {
@@ -51,5 +53,5 @@ export function buildReport(match: { pairs: readonly MatchedPair[]; counts: Matc
       note: stream === 'provisional' ? 'provisional truth: reported for information, never used for the Calibrated switch' : null,
     });
   }
-  return { generatedAt: opts.generatedAt, reference: SAMPLE_CLIMATOLOGY.name, bootstrap: { ...boot, unit: 'night' }, eventNightDefinition: EVENT_NIGHT_DEFINITION, counts: match.counts, cells };
+  return { generatedAt: opts.generatedAt, reference: SAMPLE_CLIMATOLOGY.name, bootstrap: { ...boot, unit: 'night' }, eventNightDefinition: EVENT_NIGHT_DEFINITION, notes: [...(opts.notes ?? [])], counts: match.counts, cells };
 }

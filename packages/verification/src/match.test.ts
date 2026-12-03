@@ -31,8 +31,14 @@ function rec(o: Partial<LogRecordInput> & { kpReq?: (number | null)[] } = {}): L
 const kp = (b00: number, b03: number, provisional = false): KpTruth[] => [
   { blockStart: '2026-12-04T00:00:00Z', kp: b00, provisional }, { blockStart: '2026-12-04T03:00:00Z', kp: b03, provisional },
 ];
+/** Truth cloud per hour as low cloud only (mid and high 0), so effective cloud = the number given. */
 const cloud = (h02: number, h03: number, h04: number, siteId = 'site-a'): CloudTruth[] =>
-  [h02, h03, h04].map((c, i) => ({ siteId, time: `2026-12-04T0${2 + i}:00:00Z`, totalCloudPct: c, provisional: false }));
+  [h02, h03, h04].map((c, i) => ({ siteId, time: `2026-12-04T0${2 + i}:00:00Z`, lowPct: c, midPct: 0, highPct: 0, provisional: false }));
+/** A schema-2 record: the same window with the engine's per-slot dark flag. */
+const rec2 = (dark: boolean[], o: Partial<LogRecordInput> & { kpReq?: (number | null)[] } = {}): LogRecordInput => {
+  const r = rec(o);
+  return { ...r, schema: 2, siteSetVersion: 'sites-v2', slots: r.slots.map((s, i) => ({ ...s, dark: dark[i]! })) };
+};
 const run = (records: unknown[], k: KpTruth[], c: CloudTruth[]) => matchRecords(records, { kp: k, cloud: c });
 
 describe('component outcomes', () => {
@@ -46,6 +52,27 @@ describe('component outcomes', () => {
     const at = run([rec()], kp(0, 0), cloud(100, M0.clearCeffMax, 100)).pairs.find((x) => x.component === 'sky');
     expect(at).toMatchObject({ p: 0.7, o: 1 });
     expect(run([rec()], kp(0, 0), cloud(100, M0.clearCeffMax + 1, 100)).pairs.find((x) => x.component === 'sky')!.o).toBe(0);
+  });
+
+  it('sky truth is the engine effective cloud of the layers: max(low, mid, 0.5·high) ≤ the clear threshold', () => {
+    const layers = (low: number, mid: number, high: number): CloudTruth[] => ['02', '03', '04'].map((h) => ({ siteId: 'site-a', time: `2026-12-04T${h}:00:00Z`, lowPct: low, midPct: mid, highPct: high, provisional: false }));
+    const sky = (c: CloudTruth[]) => run([rec()], kp(0, 0), c).pairs.find((x) => x.component === 'sky')!.o;
+    expect(sky(layers(0, 0, 2 * M0.clearCeffMax))).toBe(1); // high cloud counts half
+    expect(sky(layers(0, 0, 2 * M0.clearCeffMax + 2))).toBe(0);
+    expect(sky(layers(0, M0.clearCeffMax + 1, 0))).toBe(0);
+    expect(sky(layers(M0.clearCeffMax + 1, 0, 0))).toBe(0);
+  });
+
+  it('schema 2: reads the per-slot dark flag, not kpReq, for both components', () => {
+    // Only the last slot (hour 04, Kp block 03Z) is dark by the flag; hour 03 is clear but flagged not dark.
+    const dark = [false, false, false, false, false, true];
+    expect(run([rec2(dark)], kp(9, 4), cloud(0, 0, 100)).pairs.map((x) => [x.component, x.o])).toEqual([['activity', 1], ['sky', 0]]);
+    expect(run([rec2(dark)], kp(9, 4), cloud(100, 100, 0)).pairs.map((x) => [x.component, x.o])).toEqual([['activity', 1], ['sky', 1]]);
+    // Not reachable by the model: kpReq null everywhere, but darkness is known, so sky is scored.
+    const unreachable = rec2(dark, { kpReq: [null, null, null, null, null, null], flags: ['not-reachable-by-model'] });
+    const { pairs, counts } = run([unreachable], kp(9, 9), cloud(100, 100, 0));
+    expect(pairs.map((x) => [x.component, x.o])).toEqual([['activity', 0], ['sky', 1]]);
+    expect(counts.sky.darknessUnknown).toBe(0);
   });
 
   it('ignores slots that are not dark (kpReq null) for both components', () => {
@@ -92,11 +119,12 @@ describe('maturity, provisional truth, dedupe and exclusions', () => {
       rec({ components: { activityReachShare: null, skyClearShare: 0.5 }, siteId: 'c' }),
       { schema: 1, loggedAt: '2026-12-03T20:00:00Z', error: 'bundle failed' },
       { ...rec({ siteId: 'd' }), schema: 3 }, 'not json', null,
-      { ...rec({ siteId: 'f' }), schema: 2, siteSetVersion: 'sites-v2' },
+      rec2([false, false, true, true, true, true], { siteId: 'f' }),
+      { ...rec({ siteId: 'g' }), schema: 2, siteSetVersion: 'sites-v2' }, // schema 2 without the dark flag
       rec({ siteId: 'e', leadTargetH: 96 }),
     ];
     const { pairs, counts } = run(lines, kp(5, 5), [...cloud(0, 0, 0), ...cloud(0, 0, 0, 'f')]);
-    expect(counts).toMatchObject({ lines: 9, cantTell: 1, nullComponents: 2, errorLines: 1, malformed: 3, outsideLeadBins: 1, duplicates: 0 });
+    expect(counts).toMatchObject({ lines: 10, cantTell: 1, nullComponents: 2, errorLines: 1, malformed: 4, outsideLeadBins: 1, duplicates: 0 });
     expect(pairs.map((x) => [x.siteId, x.component])).toEqual([['f', 'activity'], ['f', 'sky']]);
   });
 

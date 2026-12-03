@@ -455,6 +455,15 @@ Past a hard limit, the dependent outputs become **Can't tell yet**, never a stal
 | `kpReq` model | Outcome reports (expedition cohort; Aurorasaurus if permitted) | Logistic fit of seen vs (mlat − view latitude) | Yes |
 | End-to-end P(E), eye only | Expedition cohort | Brier, log loss, reliability diagram, ROC AUC | Yes |
 
+- **Implementation (`m1`):** `packages/verification` (pure scoring) and `scripts/verify/` (truth and the nightly
+  report, `.github/workflows/verify.yml`). Details in `scripts/verify/README.md`.
+  - Activity outcome: observed GFZ Kp of the slot's 3-h block ≥ the slot's `kpReq`, in any dark slot of the window.
+    Only status `def` is definitive; `pre`/`now` values form a provisional stream that never feeds the switch.
+  - Sky outcome: an ERA5 hour (Open-Meteo archive) with the engine's own effective cloud, max(low, mid, 0.5·high),
+    ≤ `clearCeffMax`, in any dark slot. ERA5 has no visibility, so the visibility part of "clear" is **not verified**.
+  - Darkness: schema-2 log records carry the engine's per-slot `dark` flag; schema-1 records infer it from `kpReq`.
+  - Truth is cached as add-only files under `truth/` on the `forecast-log` branch; reports go to `reports/<date>/`.
+
 ### 12.3 Calibration
 - **Method:** isotonic regression, or Platt scaling on logit(p) with lead time as a covariate, fit
   per lead bin (0–6, 6–24, 24–72 h).

@@ -9,6 +9,7 @@ export { straightLineDrive, roundToCell, haversineKm, formatDuration } from './g
 export { darkClass, moonClass } from './astro/index.ts';
 export { kpReqV0, lightPollutionTerm, approxMlt, type KpRequiredModel, type KpBase, type SiteFacts, type SlotContext } from './visibility/kpReq.ts';
 export { roundChance } from './probability/pairing.ts';
+export { effectiveCloudPct } from './probability/scenarios.ts';
 export { decideState, pEvalOf, reachabilityTable, formatReachability, STATE_LABEL, type ReachabilityCell } from './ranking/policy.ts';
 export { rankEvaluations, meetsAlertCriteria } from './ranking/app.ts';
 export { accessTier, pickBest, CLOSED_AT_NIGHT, PERMIT_REQUIRED, ACCESS_UNCONFIRMED } from './ranking/access.ts';

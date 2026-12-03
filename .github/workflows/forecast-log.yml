@@ -34,12 +34,12 @@ jobs:
 
       # No stored credentials: npm install scripts and the logger run without the write token. Only the two steps
       # that talk to the forecast-log branch get it, through their own env.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.due.outputs.due == 'true'
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.due.outputs.due == 'true'
         with:
           node-version: 24

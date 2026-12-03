@@ -133,6 +133,9 @@ export interface SkySelection {
   dropped: Dropped[];
 }
 
+/** §6 effective cloud (%) from the three layers: high cloud counts at M0.highCloudFactor. Verification uses it too. */
+export const effectiveCloudPct = (low: number, mid: number, high: number): number => Math.max(low, mid, M0.highCloudFactor * high);
+
 /** §6 effective cloud from layers; falls back to total cloud when a layer is unavailable (conservative). */
 function layeredCeff(s: SkyScenario, n: number): Float64Array {
   const out = new Float64Array(n);
@@ -141,7 +144,7 @@ function layeredCeff(s: SkyScenario, n: number): Float64Array {
     const mi = s.mid?.[i];
     const hi = s.high?.[i];
     const tot = s.total[i];
-    if (lo != null && mi != null && hi != null) out[i] = Math.max(lo, mi, M0.highCloudFactor * hi);
+    if (lo != null && mi != null && hi != null) out[i] = effectiveCloudPct(lo, mi, hi);
     else out[i] = tot ?? NaN;
   }
   return out;
