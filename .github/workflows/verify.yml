@@ -68,7 +68,7 @@ jobs:
         if: ${{ !cancelled() && steps.log.outcome == 'success' }}
         run: if [ -n "$(find "$RUNNER_TEMP/new" -type f 2>/dev/null | head -n 1)" ]; then echo "files=true" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.files.outputs.files == 'true' }}
         with:
           name: new-files
@@ -89,7 +89,7 @@ jobs:
           path: log
           persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: new-files
           path: ${{ runner.temp }}/new
