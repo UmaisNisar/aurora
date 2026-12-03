@@ -13,8 +13,8 @@ export default tseslint.config(
     },
   },
   {
-    // packages/core is pure: no I/O, no app or provider imports, no network or DOM.
-    files: ['packages/core/**/*.ts'],
+    // packages/core and packages/verification are pure: no I/O, no app or provider imports, no network or DOM.
+    files: ['packages/core/**/*.ts', 'packages/verification/**/*.ts'],
     languageOptions: { globals: {} },
     rules: {
       'no-restricted-imports': ['error', {

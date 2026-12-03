@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Pure scoring code: no Node types and no DOM, so an I/O import fails to compile.
+  "compilerOptions": { "types": [] },
+  "include": ["src"]
+}
