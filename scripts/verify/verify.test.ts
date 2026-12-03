@@ -227,6 +227,17 @@ describe('the two workflows that push to forecast-log', () => {
     return Array.from({ length: (b ?? a!) - a! + 1 }, (_, k) => a! + k);
   }));
 
+  it("the logger's publish never treats a failed checkout as a missing branch: only an API 404 starts the orphan branch, with its remote", () => {
+    const pub = parts('forecast-log').jobs['publish']!;
+    expect(pub).not.toMatch(/continue-on-error/);
+    const probe = steps(pub).find((s) => s.includes('/branches/forecast-log'))!;
+    expect(probe).toMatch(/404\) echo "exists=false"/);
+    expect(probe).toMatch(/\*\) echo "::error::[^"]*"; exit 1/);
+    const orphan = steps(pub).find((s) => s.includes('--orphan'))!;
+    expect(orphan).toMatch(/if: steps\.exists\.outputs\.exists == 'false'/);
+    expect(orphan).toMatch(/remote add origin "\$GITHUB_SERVER_URL\/\$GITHUB_REPOSITORY"/);
+  });
+
   it('share one workflow-level concurrency group, and verify runs in an hour the logger never uses, nor the hour around it', () => {
     for (const name of ['verify', 'forecast-log']) {
       const { top, jobs } = parts(name);

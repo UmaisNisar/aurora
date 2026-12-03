@@ -71,7 +71,7 @@ jobs:
         with:
           name: new-files
           path: ${{ runner.temp }}/new
-          retention-days: 1
+          retention-days: 7 # a failed publish can be re-run within a week
 
   publish:
     needs: build
@@ -81,17 +81,33 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only a branch the API confirms absent (404) starts a new orphan branch; any other failure fails the job, so a
+      # transient error can be re-run (the artifact is kept 7 days) instead of pushing a disconnected history.
+      - name: Does the forecast-log branch exist?
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/forecast-log")
+          case "$code" in
+            200) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Could not tell whether forecast-log exists (HTTP $code)"; exit 1 ;;
+          esac
+
       - uses: actions/checkout@v5
-        id: branch
-        continue-on-error: true # the very first run: no forecast-log branch yet
+        if: steps.exists.outputs.exists == 'true'
         with:
           ref: forecast-log
           path: log
           persist-credentials: false
 
-      - name: Start the orphan branch
-        if: steps.branch.outcome != 'success'
-        run: rm -rf log && git init -q log && git -C log checkout -q --orphan forecast-log
+      - name: Start the orphan branch (first run only)
+        if: steps.exists.outputs.exists == 'false'
+        run: |
+          git init -q log
+          git -C log remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git -C log checkout -q --orphan forecast-log
 
       - uses: actions/download-artifact@v4
         with:
