@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  buildLive, sectionIdsFor, sectionInfo, buildRecorded as buildRecordedFrom, climRequests, encodeKpHistory, mlatDateFor, pointsFor, sectionRequests, toSnapshotEntry, type KpHistoryFile, type SectionId, type SiteCatalog, type Snapshot,
+  buildLive, sectionIdsFor, sectionInfo, buildRecorded as buildRecordedFrom, climRequests, encodeKpHistory, mlatDateFor, pointsFor, sectionRequests, TRIP_VARS, toSnapshotEntry, type KpHistoryFile, type SectionId, type SiteCatalog, type Snapshot,
 } from '../packages/bundle/src/index.ts';
+import { bundleSchema } from '../packages/bundle/src/schema.ts';
 import { judgeProvenance } from '../packages/core/src/freshness/index.ts';
 import type { Bundle } from '../packages/core/src/types/index.ts';
 import { buildRecorded, compactKpHistory } from './build-bundle.ts';
@@ -189,7 +190,7 @@ describe('issuedAt and magnetic latitude', () => {
 });
 
 describe('sectionRequests', () => {
-  it('reproduces exactly the URLs and form bodies capture.ts sent for the recorded capture', () => {
+  it('reproduces the URLs and form bodies capture.ts sent for the recorded capture (plus the later trip variables)', () => {
     const captured = store.load('points')!; // capture time = the `now` every request was built from
     const specs = SECTIONS.flatMap((s) => sectionRequests(s, captured.retrievedAt, JSON.parse(captured.body)));
     expect(specs.map((r) => r.key)).toEqual([
@@ -199,7 +200,10 @@ describe('sectionRequests', () => {
     ]);
     for (const r of specs) {
       const e = store.entries.find((x) => x.key === r.key)!;
-      expect({ key: r.key, url: r.url, body: r.form ? new URLSearchParams(r.form).toString() : null }).toEqual({ key: r.key, url: e.url, body: e.requestBody });
+      // The capture predates the trip variables (Phase 5): its forecast request is today's without them.
+      const form = r.form && r.key === 'om-forecast' ? { ...r.form, hourly: r.form.hourly!.split(',').filter((v) => !(TRIP_VARS as readonly string[]).includes(v)).join(',') } : r.form;
+      expect({ key: r.key, url: r.url, body: form ? new URLSearchParams(form).toString() : null }).toEqual({ key: r.key, url: e.url, body: e.requestBody });
+      if (r.key === 'om-forecast') expect(r.form!.hourly!.endsWith(`,${TRIP_VARS.join(',')}`)).toBe(true);
     }
   });
 
@@ -208,9 +212,11 @@ describe('sectionRequests', () => {
     const cost = (n: number) => Object.fromEntries(SECTIONS.flatMap((s) => sectionRequests(s, ref, pts.slice(0, n))).map((r) => [r.key, r.estimatedCost]));
     for (const [key, c] of Object.entries(cost(31))) {
       const header = store.entries.find((e) => e.key === key)!.headers['x-ratelimit-cost'];
-      expect(`${key}:${c}`).toBe(`${key}:${header === undefined ? 0 : Number(header)}`);
+      // The capture's forecast was 10 series (weight 1); with the trip variables it is 14 (measured 1.4 a point).
+      const expected = header === undefined ? 0 : key === 'om-forecast' ? Math.round(Number(header) * 14) / 10 : Number(header);
+      expect(`${key}:${c}`).toBe(`${key}:${expected}`);
     }
-    expect(cost(10)).toMatchObject({ 'om-forecast': 10, 'om-ensemble': 51, 'om-clim-era5-2025': 10, 'swpc-alerts': 0 });
+    expect(cost(10)).toMatchObject({ 'om-forecast': 14, 'om-ensemble': 51, 'om-clim-era5-2025': 10, 'swpc-alerts': 0 });
   });
 });
 
@@ -354,3 +360,56 @@ describe('the live catalog (data/sites/forecast-sites.json)', () => {
   });
 });
 
+
+describe('trip weather (temperature and wind per slot)', () => {
+  /** The recorded forecast with temperature/wind added for `models`, as a request with those variables would return. */
+  const withWeather = (models: string[]) => {
+    const locs = JSON.parse(store.load('om-forecast')!.body) as { hourly: Record<string, unknown[]> }[];
+    for (const [i, loc] of locs.entries()) {
+      const n = loc.hourly.time!.length;
+      for (const m of models) {
+        loc.hourly[`temperature_2m_${m}`] = Array.from({ length: n }, (_, h) => (h === 5 ? null : -10 + i + h / 10));
+        loc.hourly[`wind_speed_10m_${m}`] = Array.from({ length: n }, (_, h) => 12 + h);
+      }
+    }
+    return live(snapshots({ patch: { 'om-forecast': { body: JSON.stringify(locs) } } }));
+  };
+
+  it('is absent when the forecast has no such variables (recorded captures, replays), never invented', () => {
+    expect(fromSnapshots.sites.every((s) => s.weather === undefined)).toBe(true);
+    expect(recorded.sites.every((s) => !('weather' in s))).toBe(true);
+    expect(fromSnapshots.disclosure.some((d) => d.startsWith('Weather:'))).toBe(false);
+  });
+
+  it('gives one value per slot from GEM with its provenance, null where the model has none', () => {
+    const b = withWeather(['gem_seamless', 'gfs_seamless']);
+    const site = b.sites[1]!;
+    expect(site.weather!.provenanceId).toBe('om-gem');
+    expect(site.weather!.temperatureC).toHaveLength(b.slots);
+    expect(site.weather!.windKmh).toHaveLength(b.slots);
+    const locs = JSON.parse(store.load('om-forecast')!.body) as { hourly: { time: string[] } }[];
+    const hourOf = (slot: number) => locs[1]!.hourly.time.indexOf(new Date(Date.parse(b.slotStart) + slot * 1_800_000).toISOString().slice(0, 13) + ':00');
+    for (const slot of [0, 1, 2, 40]) {
+      const h = hourOf(slot); // the hour holding the slot's start (both half-hour slots share it)
+      expect(h).toBeGreaterThanOrEqual(0);
+      expect(site.weather!.temperatureC[slot]).toBe(h === 5 ? null : -10 + 1 + h / 10);
+      expect(site.weather!.windKmh[slot]).toBe(12 + h);
+    }
+    expect(b.disclosure).toContain(`Weather: temperature at 2 m and wind at 10 m from the same deterministic forecast (GEM, else GFS) at ${b.sites.length} of ${b.sites.length} sites.`);
+  });
+
+  it('is refused by the bundle schema with the wrong slot count or an unknown provenance', () => {
+    const b = withWeather(['gem_seamless']);
+    const w = b.sites[0]!.weather!;
+    const bad = (weather: typeof w) => bundleSchema.safeParse({ ...b, sites: [{ ...b.sites[0]!, weather }, ...b.sites.slice(1)] }).success;
+    expect(bad(w)).toBe(true);
+    expect(bad({ ...w, windKmh: w.windKmh.slice(1) })).toBe(false);
+    expect(bad({ ...w, provenanceId: 'om-nowhere' })).toBe(false);
+    expect(bad({ ...w, temperatureC: w.temperatureC.map(() => 99) })).toBe(false);
+  });
+
+  it('falls back to GFS as a whole (never mixing models per site)', () => {
+    const b = withWeather(['gfs_seamless']);
+    expect(new Set(b.sites.map((s) => s.weather?.provenanceId))).toEqual(new Set(['om-gfs']));
+  });
+});

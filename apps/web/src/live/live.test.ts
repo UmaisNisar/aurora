@@ -306,7 +306,7 @@ describe('road drive times: off by default, only a ~5 km grid point leaves the d
 
 it('the fixture matches the capture it claims to be', () => {
   expect(newestRetrievedAt(CAPTURE_SECTIONS.map((s) => captureSnapshot(s)))).toBe(CAPTURE_NEWEST);
-  expect(CAPTURE_SECTIONS.map((s) => captureSnapshot(s).entries.length)).toEqual([5, 5, 2, 1, 1, 1]); // every captured key the builder reads, once
+  expect(CAPTURE_SECTIONS.map((s) => captureSnapshot(s).entries.length)).toEqual([5, 4, 2, 1, 1, 1]); // every key the Worker requests and the builder reads, once
 });
 
 describe('routed drive minutes reach the engine (opt-in answer only)', () => {

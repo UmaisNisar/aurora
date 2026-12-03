@@ -169,7 +169,21 @@ export interface Site {
   /** OSM object or official page this site was taken from. */
   sourceUrl: string;
   sky: SiteSky;
+  /**
+   * Near-surface weather for the trip (temperature, wind), one value per 30-min slot from Bundle.slotStart, from the
+   * deterministic forecast the sky shards fetch. Absent when that response has no such variables (replays, recorded
+   * captures, or a live build from data fetched without them); null where a slot has no value. Never filled in.
+   */
+  weather?: SiteWeather;
   flags: string[]; // e.g. "outside-model-range" set by the engine, "seed-list" set by the pipeline
+}
+
+export interface SiteWeather {
+  /** Air temperature at 2 m, °C. */
+  temperatureC: (number | null)[];
+  /** Wind speed at 10 m, km/h. */
+  windKmh: (number | null)[];
+  provenanceId: string;
 }
 
 export type SkyScenarioKind = 'deterministic' | 'ensemble' | 'climatology' | 'observed';

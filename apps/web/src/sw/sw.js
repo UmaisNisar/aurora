@@ -15,6 +15,9 @@
  *   cached tiles the index no longer lists are deleted. They are never precached with the shell.
  * - OpenFreeMap tiles, TileJSON and glyphs: stale-while-revalidate, capped at TILE_MAX entries,
  *   least recently used first out.
+ * - push: always shows a notification (iOS revokes push for a worker that doesn't). The payload is the declarative
+ *   Web Push format { web_push: 8030, notification: { title, body, navigate, tag } }; a payload that can't be read
+ *   still shows a generic, activity-only notice. notificationclick focuses the app (or opens it) at the main view.
  * Nothing here sends anything anywhere; it only caches what the app already requests.
  */
 const VERSION = '__AURORA_VERSION__';
@@ -171,3 +174,33 @@ async function tiles(event) {
   event.waitUntil(update.catch(() => touch(cache, req, copy)));
   return hit;
 }
+
+const FALLBACK_NOTE = { title: 'Aurora', body: 'Activity update. Open Aurora to check clouds.', tag: 'aurora' };
+
+/** The declarative payload's notification fields, checked; anything missing falls back to the generic notice. */
+function readPush(data) {
+  let n;
+  try {
+    n = data ? data.json()?.notification : null;
+  } catch {
+    n = null;
+  }
+  const text = (v, max) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : null);
+  return { title: text(n?.title, 80) ?? FALLBACK_NOTE.title, body: text(n?.body, 240) ?? FALLBACK_NOTE.body, tag: text(n?.tag, 64) ?? FALLBACK_NOTE.tag };
+}
+
+sw.addEventListener('push', (event) => {
+  const n = readPush(event.data);
+  event.waitUntil(sw.registration.showNotification(n.title, { body: n.body, tag: n.tag, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' }));
+});
+
+sw.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  // Always the main view, never a URL from the payload: the app opens on the briefing as it stands now.
+  const main = new URL('/', sw.location.origin).href;
+  event.waitUntil(sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => new URL(c.url).origin === sw.location.origin);
+    if (open) return open.focus().then((c) => (c && 'navigate' in c && c.url !== main ? c.navigate(main) : c));
+    return sw.clients.openWindow(main);
+  }));
+});

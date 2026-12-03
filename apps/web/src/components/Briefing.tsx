@@ -1,4 +1,5 @@
-import type { AccessInfo, DriveEstimate, ExplainItem, InputFreshness, Provenance, SiteEvaluation } from '@aurora/core';
+import type { AccessInfo, DriveEstimate, ExplainItem, InputFreshness, LatLon, Provenance, SiteEvaluation } from '@aurora/core';
+import { isIos, routeHref } from '../lib/maps.ts';
 import { chanceDisplay } from '../lib/chance.ts';
 import { formatDuration, formatTime, formatTimeRange } from '../lib/format.ts';
 import { ACCESS_LABEL, REC_STATE_META } from '../lib/states.ts';
@@ -15,10 +16,23 @@ export interface VerdictHeaderProps {
   shareStatus?: string;
   /** "Closed at night · not recommended" or "Permit needed"; null = no access warning. */
   accessTag?: string | null;
+  /** The destination for the Route hand-off (destination only; no origin is sent). */
+  routeTo?: LatLon;
+}
+
+/** Route: a link to the phone's maps app with only the destination in it. */
+export function RouteLink({ to, className = 'btn' }: { to?: LatLon; className?: string }) {
+  if (!to) return <button type="button" className={className} disabled>Route</button>;
+  const ios = isIos();
+  return (
+    <a className={`${className} btn--link`} href={routeHref(to, ios)} target="_blank" rel="noopener noreferrer" aria-describedby="route-note">
+      Route<span className="sr-only"> in {ios ? 'Apple Maps' : 'Google Maps'}</span>
+    </a>
+  );
 }
 
 /** The state and place sit in the sheet header above; this adds the reason and the actions. */
-export function VerdictHeader({ evaluation: e, name, onBack, onStart, onShare, shareStatus, accessTag }: VerdictHeaderProps) {
+export function VerdictHeader({ evaluation: e, name, onBack, onStart, onShare, shareStatus, accessTag, routeTo }: VerdictHeaderProps) {
   return (
     <header className="verdict">
       <h2 className="sr-only">{`${name}: ${REC_STATE_META[e.state].label}${accessTag ? `, ${accessTag}` : ''}`}</h2>
@@ -37,10 +51,10 @@ export function VerdictHeader({ evaluation: e, name, onBack, onStart, onShare, s
       )}
       <div className="verdict__actions">
         <button type="button" className="btn btn--primary" onClick={onStart} disabled={!onStart}>Start expedition</button>
-        <button type="button" className="btn" disabled aria-describedby="route-note">Route</button>
+        <RouteLink to={routeTo} />
         <button type="button" className="btn" onClick={onShare} disabled={!onShare}>{shareStatus || 'Share'}</button>
       </div>
-      <p id="route-note" className="verdict__note">Routing arrives in a later phase. Drive times are straight-line estimates.</p>
+      <p id="route-note" className="verdict__note">Route opens your maps app with only the destination; your start point is not sent.</p>
     </header>
   );
 }

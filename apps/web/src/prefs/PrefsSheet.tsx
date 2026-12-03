@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { formatDuration } from '../lib/format.ts';
 import { REC_STATE_META } from '../lib/states.ts';
 import { DRIVE_PRESETS_MIN, isStateEnabled, LATEST_HOUR_CHOICES, MIN_STATE_CHOICES, PRESET_CITIES, WINDOW_PRESETS_MIN, type PrefsState } from './prefs.ts';
+import { AlertsSettings, type Threshold } from '../alerts/AlertsSettings.tsx';
+import type { AlertSettings } from '../alerts/alerts.ts';
 import './prefs.css';
 
 export interface PrefsSheetProps {
@@ -13,6 +15,9 @@ export interface PrefsSheetProps {
   onDropPin: () => void;
   /** Status of the opt-in road drive times (live/driveTimes.ts). */
   driveNote: string;
+  alerts: AlertSettings;
+  onAlertsChange: (a: AlertSettings) => void;
+  threshold: Threshold;
 }
 
 function Seg<T extends string | number>({ label, options, value, onPick, format }: { label: string; options: readonly T[]; value: T | null; onPick: (v: T) => void; format: (v: T) => string }) {
@@ -29,7 +34,7 @@ function Seg<T extends string | number>({ label, options, value, onPick, format 
 
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 
-export function PrefsSheet({ open, prefs, onChange, onClose, onDropPin, driveNote }: PrefsSheetProps) {
+export function PrefsSheet({ open, prefs, onChange, onClose, onDropPin, driveNote, alerts, onAlertsChange, threshold }: PrefsSheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [geoMsg, setGeoMsg] = useState('');
@@ -160,6 +165,8 @@ export function PrefsSheet({ open, prefs, onChange, onClose, onDropPin, driveNot
             </select>
           </label>
         </section>
+
+        <AlertsSettings open={open} settings={alerts} onChange={onAlertsChange} threshold={threshold} maxDriveMin={prefs.maxDriveMin} timeZone={prefs.timeZone} />
       </div>
     </dialog>
   );

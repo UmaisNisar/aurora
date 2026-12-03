@@ -9,6 +9,11 @@ now open only their own section's KV head; space ticks open every active section
 was 6). **Not yet measured on Cloudflare:** CPU of a space tick with 11 heads, of the shard-2 runs, and of an
 isolate start that imports the larger live catalog.
 
+**Measured 2026-12-03 after the Phase 4 deploy:** single-section runs ~6 ms, idle slots 0 ms, but a space tick that
+also bootstrapped one section 11–19 ms (space+sky2 11, space+ens2 11, space+sky 18, space+ens 19). Since then
+bootstraps run only in idle cloud slots (`bootstrapTick` in `apps/worker/src/scheduled.ts`) and space ticks open only
+space's head; only a 93-site catalog (no idle slot) still bootstraps on the space tick.
+
 - **Limit:** Workers Free allows 10 ms of CPU per invocation, for HTTP and cron alike. Cloudflare's docs say an
   isolate gets "some built-in flexibility" for infrequent overruns but is terminated if it overruns
   consistently. Runs of 35–80 ms all finished `ok` here, so an overrun does **not** show up as a failure at

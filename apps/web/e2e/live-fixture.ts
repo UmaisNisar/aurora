@@ -24,7 +24,9 @@ export const CAPTURE_NEWEST = '2026-11-30T03:01:26Z';
 
 const SECTION_OF: [RegExp, Section][] = [
   [/^(swpc-(kp-forecast|3day|alerts)|gfz-(kp-ensemble|hp30-recent))$/, 'space'],
-  [/^om-(meta-(?!ecmwf_ifs025_ensemble$)|forecast$)/, 'sky'],
+  // Only what the Worker's sky section requests (requests.ts OM_META_DATASETS): the capture's GEM GDPS meta is
+  // unused, git-ignored and absent from a fresh clone.
+  [/^om-(meta-(?!ecmwf_ifs025_ensemble$|cmc_gem_gdps$)|forecast$)/, 'sky'],
   [/^om-(meta-ecmwf_ifs025_ensemble|ensemble)$/, 'ens'],
   // The capture's ERA5 years, oldest first, as the server's clim1–clim3.
   [/^om-clim-era5-2023$/, 'clim1'],

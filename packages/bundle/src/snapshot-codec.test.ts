@@ -46,7 +46,7 @@ describe('framed snapshot codec', () => {
     expect(read).toEqual(s);
     expect(read.entries.find((e) => e.key === 'big')!.body).toEqual(BIG);
     expect(encodeSnapshot(read)).toEqual(bytes);
-  });
+  }, 30_000); // multi-MB bodies: ~2 s alone, over 5 s on a loaded machine
 
   it('decodes to the in-memory Snapshot with bodies as UTF-8 text', () => {
     const s = snap(Object.entries(TEXT).map(([k, t]) => entry(k, t)));

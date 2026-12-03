@@ -83,6 +83,19 @@ The user sets: max drive, minimum sighting chance, minimum window length, prefer
 Platform limits that shape this (iOS Home Screen web push only, no background sync) are covered in
 TECHNICAL_ARCHITECTURE.md.
 
+> **As built in Phase 5 (owner decision 2026-12-02): alerts are activity-only.** The full-engine alert loop cannot
+> run on Workers Free, so the rules above are not what the server checks:
+> - The phone works out a **Kp threshold**: the lowest activity needed at magnetic midnight, in a dark, moonless
+>   sky, at any site within the max drive (sites closed at night or needing a permit are left out). It is recomputed and
+>   re-synced on every app open. The server never sees a location, a chance, a window or a state.
+> - The server fires when the SWPC forecast or the observed Kp reaches that threshold, outside quiet hours, under
+>   a nightly cap (1–3, default 2). The text says it is activity only: "Open Aurora to check clouds."
+> - There is no "override only for Exceptional", no minimum-chance or window criterion and no cool-down beyond the
+>   cap. A tap opens the app at the main view, which evaluates everything (clouds included) as it stands now.
+> - Settings (in Preferences): an explanation that Home Screen install is required on iPhone, permission from a
+>   tap, the threshold in words and Kp, quiet hours, the nightly cap, "Send a test alert", "alerts healthy, last
+>   checked HH:MM", and "Turn off and delete everything".
+
 ### 4.5 Expedition mode
 After **Start expedition**:
 - A distinct full-screen, passenger-oriented view: destination, ETA, time to window start, the
@@ -97,6 +110,21 @@ After **Start expedition**:
 - **At the site:** a red-light/dim mode, where to look (bearing and elevation of the expected
   aurora), and a quick "Did you see it?" outcome report (yes naked-eye / camera only / no / clouded
   out). This is the beginning of calibration data (FORECASTING_METHODOLOGY.md §12).
+
+> **As built in Phase 5:**
+> - Live trips are re-checked every 10 minutes from an **estimated** position: the time since you left, along the
+>   straight line to the destination. Aurora does not read GPS during a trip. Until "Leaving now" is tapped, the
+>   leave-by time is taken as the departure. Recorded and replay trips keep their simulated clock and never update.
+> - Reroute suggestions follow FORECASTING_METHODOLOGY §10.4 and are shown only after a deterioration notice.
+>   Sites posted closed at night or needing a permit are never suggested.
+> - The report asks the three §12.1 questions instead of one four-way choice: seen by eye (yes/no), camera
+>   (yes/no/didn't try), sky (clear/partly/clouded out). Live trips are asked again on the next app open after the
+>   arrival time. Reports from the Phase 1 format were migrated on the device; nothing was dropped.
+> - Where to look: the bearing toward the geomagnetic pole and the height of the expected lower edge from the
+>   `kpReq-v0` table plus the 110 km viewing geometry, or "north, low" when an input is missing.
+> - Temperature and wind chill (Environment Canada formula, defined only at ≤ 10 °C and ≥ 5 km/h) come from the
+>   live sky forecast; replays and recordings say "No temperature forecast in this data".
+> - Route hands the destination (only) to Apple Maps on iOS and Google Maps elsewhere.
 
 ## 5. Recommendation states
 
@@ -171,6 +199,12 @@ only what alert evaluation needs.
 - Outcome reports store the destination id and time, never a precise user track.
 - Push subscriptions are keyed by a random device id. Deleting the app's data from Settings deletes
   the server record.
+- Phase 5: alerts send a Kp threshold, quiet hours, a nightly cap and the push subscription; no location, not even
+  rounded. Outcome reports are uploaded only when the user turns on "Share my reports" (off by default), and then
+  only the site id, the night and the answers, sent with the phone's random device credentials. With alerts off,
+  turning sharing on registers the phone (no push subscription); turning it off deletes that record. The server drops
+  a device with no accepted push within 48 h, so turning alerts on sends a test alert at once, and an evicted device
+  is registered again on its next call (with the registration code, if the server requires one, kept on the phone).
 
 ## 10. Success measures
 

@@ -116,6 +116,24 @@ A different visual register: near-black, large type, minimal chrome, landscape-s
 - **Driving:** the first view says "For passengers". No input is ever required in response to an
   update. Updates are a single glanceable line.
 
+> **As built in Phase 5:**
+> - **Before departure:** a leave-by card ("Leave by 10:20 PM · in 13 min") with a "Leaving now" button. Without the
+>   tap, the leave-by time counts as the departure.
+> - **If it gets worse:** a fixed-height amber line ("Got worse: Promising → Developing", "Window now 30 min, under
+>   your 45 min minimum" or "Can't tell right now"), with no controls in it. The reroute card below it shows the
+>   current and the suggested site side by side (state, arrival, window, chance), the added drive, "Decide when you
+>   are stopped", and two optional buttons: Switch, and Route for the new site.
+> - **What to wear:** "Feels like −20 °C at its coldest · Moderate risk" plus advice, from the colder of arrival and
+>   window start, banded by Environment Canada's wind-chill risk categories.
+> - **Where to look:** an arrow that turns with the phone compass where one is available (iOS asks from a "Use
+>   compass" tap); without one, the bearing in words. The text names the forecast Kp and time it comes from.
+> - **OVATION** (live trips, near or at the site): one fixed line titled "Overhead probability from NOAA OVATION, not
+>   a sighting chance", withheld past 30 minutes old.
+> - **Report:** three short questions (eye, camera, sky). Live trips are asked again in a dialog on the next open.
+> - **Alerts settings** live in the preferences sheet: what activity-only means, the Home Screen requirement on
+>   iPhone, the threshold in words and Kp, quiet hours, a nightly cap, test, health and delete. Status messages
+>   sit in a fixed two-line slot. "Share my reports" (off by default) sits below them.
+
 ## 6. Visual language
 
 ### Colour tokens (dark only; the app is a night tool)

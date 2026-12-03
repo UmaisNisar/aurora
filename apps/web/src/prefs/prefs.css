@@ -38,3 +38,9 @@
 .prefs__note { margin: 4px 0 0; font-size: var(--fs-cap); color: var(--ink-mid); }
 /* Two fixed lines, so a status message never pushes the rest of the sheet down. */
 .prefs__msg--two { height: 36px; }
+/* Alerts: the threshold note keeps five lines whatever its text, so the controls below never move. */
+.prefs__threshold { margin: 8px 0; font-size: var(--fs-body); font-weight: 600; }
+.prefs__fixed3 { height: calc(5 * 1.3em); overflow: hidden; }
+.prefs__btns .prefs__field { min-width: 0; padding: 0 8px; }
+.prefs__field input[type="time"] { min-width: 0; width: 70%; height: 36px; border: 0; border-radius: 8px; background: #1b2540; padding: 0 6px; }
+.prefs__status { color: var(--ink-mid); }

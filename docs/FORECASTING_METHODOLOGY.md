@@ -362,6 +362,39 @@ An alert fires when the best opportunity in range meets **all** of:
   consecutive evaluations.
 - **Cap:** at most 3 notifications per device per night, cancels included.
 
+#### 10.3.1 As built: activity-only alerts (policy `alerts-a1`, Phase 5)
+The rule above needs the full engine on the server, which Workers Free cannot run (TECHNICAL_ARCHITECTURE §8,
+Phase 5 revision). Until it can, alerts follow `alerts-a1`. It watches **activity only** and translates the rule
+above to Kp.
+
+- **Threshold:** the device's `kpThreshold`, computed on the phone (the lowest `kpReq` at magnetic midnight among sites
+  within the user's max drive). The server never learns where the user is.
+- **Tonight's value `V`:** two parts, and `V` is the larger one that is usable.
+  - Forecast: the largest SWPC predicted Kp over the 3-hour blocks that overlap what is left of tonight's dark hours
+    (21:00–05:00 America/Toronto). Missing blocks of the current UTC day are filled from the same issue of the 3-day
+    text, under the builder's matching rule.
+  - Observed: during the dark hours only, the latest observed or estimated Kp whose block started within 6 hours. An
+    estimated value (SWPC's provisional current block) is called an "SWPC estimate" in the notification, never observed.
+  - Evaluated from noon local time until 05:00. The night key is the local evening date.
+- **Freshness (§11.2):** the forecast counts only if issued within 24 h (or retrieved within 24 h when no issue time
+  is stated). The observation counts only from a feed fetched within 30 min. Without a usable part, `V` is empty and
+  nothing fires, not even an eased-off notice.
+- **Margin:** the 5-point margin becomes one Kp third (0.33).
+  - Fire when `V ≥ kpThreshold + 0.33`.
+  - Count as dropped when `V < kpThreshold − 0.33`.
+- **Upgrade:** after an alert, fire again only when `V` reaches the next Kp third above the highest level already
+  alerted that night.
+- **Eased off (the cancel):** one notice per alert, once two consecutive ticks have `V` below `kpThreshold − 0.33`.
+  The previous tick's value is the one the server recorded for the same night.
+- **Quiet hours** (the user's own time zone) suppress everything. An alert still due after they end is sent then.
+- **Cap:** the user's nightly cap (1–3), eased-off notices included. The cap resets with the night key.
+- **Wording:** every notification says it is about activity only. The main one reads "Activity is forecast to reach
+  your threshold tonight. Open Aurora to check clouds." An observed trigger reads "Activity has reached your
+  threshold"; an estimated one reads "SWPC estimates activity has reached your threshold." Clouds, darkness and the
+  moon are judged by the app when it opens.
+- **Not covered by `alerts-a1`:** state, `p_eval`, window length and confidence. They need the engine. An alert can
+  therefore arrive on a clouded-out night, and the wording says so.
+
 ### 10.4 Expedition re-evaluation and reroute
 - **Re-evaluation:** every 10 min, using the current position (raw GPS stays on the device; routing
   uses the cell).
@@ -511,6 +544,9 @@ are now part of the spec.
     - **Unconfirmed access** always carries "check before you go".
 
 ## Changelog
+- **rev 3.1, alert policy `alerts-a1` (2026-12-03):** Phase 5. Activity-only server alerts (§10.3.1). The §10.3 rule
+  translated to Kp: a margin of one Kp third, upgrade above the highest alerted level, one eased-off notice after two
+  low ticks, the nightly cap including eased-off notices, and stale data never firing. Method `m1` is unchanged.
 - **rev 3, method `m1` (2026-12-01):** Phase 3.
   - Per-site AACGM magnetic local time (§4.3).
   - `kpReq-v1` (Starkov) tried and rejected, with records in `docs/research/` (§4.4). Strong and Exceptional

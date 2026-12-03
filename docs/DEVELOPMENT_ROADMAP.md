@@ -139,6 +139,18 @@ zero private or closed-at-night sites ranked first in the spot-check.
 
 ## Phase 5 — Trip experience
 
+> **Status 2026-12-03:** built and deployed; committed on `phase-5/trip-experience`.
+> - Alerts are an **activity-only server trigger** (owner decision; the full-engine alert loop cannot run on
+>   Workers Free): the phone registers a Kp threshold, quiet hours and a nightly cap, never a location; the
+>   Worker's alert tick (4th cron) sends Web Push (RFC 8291/8292, WebCrypto) "Open Aurora to check clouds".
+>   Policy `alerts-a1`, methodology §10.3.1. Caps: 6 devices, 3 new a day (KV Free). Optional `REGISTRATION_CODE`
+>   secret restricts who can register.
+> - Expedition: 10-min live re-evaluation, deterioration notice, reroute card (§10.4, with the alternative's access
+>   label), leave-by countdown, temperature/wind chill/clothing (aged like the cloud forecast), where to look +
+>   compass, NOAA OVATION nowcast via `/v1/ovation`, destination-only route hand-off (no ORS).
+> - Outcome reports per §12.1, stored on the phone; uploaded only with "Share my reports" (off by default).
+> - Gate still open for the owner: install on the iPhone Home Screen, turn alerts on, receive the test alert.
+
 - Expedition mode: route (ORS geometry), leave-by countdown, window outlook, temperature and wind
   chill, clothing and safety guidance, red-light mode, Wake Lock (iOS 18.4+), where-to-look
   compass, OVATION nowcast once near the site.

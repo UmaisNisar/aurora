@@ -5,14 +5,14 @@ import { isoNoMs, sitesHash, snapKey, utcDay, type Deps, type Kv, type SnapMeta 
 
 /**
  * Open-Meteo's free tier allows 10,000 weighted calls a day. Expected per point shard of 31 sites (requests.ts
- * OM_COST_PER_POINT): sky 24 runs × 31 = 744, ens ≈ 4 new ECMWF runs × 158.1 = 632, clim 3 years × 31 = 93, so
- * ≈ 1,469 a shard: ≈ 2,939 a day at 62 sites (2 shards) and ≈ 4,408 at 93 (3 shards). 4,500 is the hard stop
- * (45% of the free tier); at 93 sites it leaves ≈ 92, less than one more ensemble download.
+ * OM_COST_PER_POINT): sky 24 runs × 31 × 1.4 (sky + trip variables) ≈ 1,042, ens ≈ 4 new ECMWF runs × 158.1 = 632,
+ * clim 3 years × 31 = 93, so ≈ 1,767 a shard: ≈ 3,534 a day at 62 sites (2 shards) and ≈ 5,301 at 93 (3 shards).
+ * 5,500 is the hard stop (55% of the free tier).
  */
-export const OM_DAILY_BUDGET = 4_500;
+export const OM_DAILY_BUDGET = 5_500;
 /**
  * Open-Meteo allows 600 weighted calls a minute. Each cron minute runs at most one Open-Meteo section (sectionsDue;
- * a bootstrap rides only on the space tick, which costs 0), so a section run is a minute's spend. The largest is one
+ * a bootstrap runs only in an idle slot, or on the space tick at 93 sites, which costs 0), so a section run is a minute's spend. The largest is one
  * ensemble shard, ≈ 158; a run that would pass this is refused ("minute limit") rather than risk the 600.
  */
 export const OM_MINUTE_MAX = 500;
@@ -44,18 +44,18 @@ const CLOUD_AT_MINUTE: Partial<Record<number, SectionId>> = { 5: 'sky', 15: 'sky
 const CLIM_HOURS = [3, 4, 5];
 const CLIM_MINUTES = [7, 17, 27];
 /**
- * The three crons in wrangler.jsonc (3 of the account's 5). They never fire in the same minute, so each invocation
- * does one section. Slots exist for MAX_SHARDS shards; a slot whose shard the catalog does not use does nothing.
+ * The crons in wrangler.jsonc (4 of the account's 5). They never fire in the same minute, so each invocation does one
+ * section, or (alerts, minutes 2-59/10) the activity-only alert tick in alerts.ts, which index.ts dispatches by cron. Slots exist for MAX_SHARDS shards; a slot whose shard the catalog does not use does nothing.
  */
-export const CRONS = { space: '*/10 * * * *', cloud: '5,15,25,35,45,55 * * * *', clim: '7,17,27 3,4,5 * * *' } as const;
+export const CRONS = { space: '*/10 * * * *', cloud: '5,15,25,35,45,55 * * * *', clim: '7,17,27 3,4,5 * * *', alerts: '2-59/10 * * * *' } as const;
 
 /**
  * Which of the catalog's `active` sections a cron invocation runs, from its scheduled time (always a whole minute):
  * space on the 10-minute cron; sky shards at :05/:15/:45 and ens shards at :25/:35/:55 of each hour; ERA5 year y
  * shard k at hour 03+y, minute :07+10k UTC. One section per invocation, each its own KV value, because Workers Free
  * allows 10 ms of CPU per invocation and CPU grows with every byte a run moves, including a previous value it reads
- * back and rewrites (2026-11-30). A section with no stored snapshot (first deploy, a lost value, or a shard added to
- * the catalog) is a bootstrap candidate, started from the space cron only.
+ * back and rewrites (2026-11-30). A section with no usable snapshot (first deploy, a lost value, a shard added to the
+ * catalog or with changed points) is a bootstrap candidate, run only on a bootstrap tick (bootstrapTick).
  */
 export function sectionsDue(at: Date, present: ReadonlySet<SectionId>, active: readonly SectionId[]): { scheduled: SectionId[]; bootstrap: SectionId[] } {
   const m = at.getUTCMinutes();
@@ -65,7 +65,23 @@ export function sectionsDue(at: Date, present: ReadonlySet<SectionId>, active: r
   const clim = year >= 0 && shard >= 0 ? ALL_SECTION_IDS.find((s) => { const i = sectionInfo(s); return i.kind === 'clim' && i.year === year && i.shard === shard; }) : undefined;
   const slot = spaceTick ? 'space' : (CLOUD_AT_MINUTE[m] ?? clim);
   const scheduled = slot && active.includes(slot) ? [slot] : [];
-  return { scheduled, bootstrap: spaceTick ? active.filter((s) => !present.has(s) && !scheduled.includes(s)) : [] };
+  // Clim shards first: sky, ens and space also come round at their own slot within the hour, clim only once a day.
+  const absent = bootstrapTick(at, active) ? active.filter((s) => !present.has(s) && !scheduled.includes(s)) : [];
+  return { scheduled, bootstrap: [...absent.filter((s) => sectionInfo(s).kind === 'clim'), ...absent.filter((s) => sectionInfo(s).kind !== 'clim')] };
+}
+
+/**
+ * Whether this invocation may bootstrap one absent section. A space tick plus a bootstrap measured 11–19 ms of CPU on
+ * Cloudflare (2026-12-03), over the 10 ms of Workers Free, while one section costs ~6 ms and an idle slot ~0. So
+ * bootstraps run only in IDLE invocations: cloud-cron minutes whose slot section the catalog does not use (at 62
+ * sites :45 and :55; at 31 also :15 and :35). Sky and ens are fetched in full at their own slot anyway, so in
+ * practice only clim shards wait for a bootstrap. A catalog with no idle cloud slot (93 sites) falls back to the space
+ * tick, and those runs exceed 10 ms of CPU: that is the price of 93 sites.
+ */
+export function bootstrapTick(at: Date, active: readonly SectionId[]): boolean {
+  const m = at.getUTCMinutes();
+  const idle = (min: number) => CLOUD_AT_MINUTE[min] !== undefined && !active.includes(CLOUD_AT_MINUTE[min]);
+  return idle(m) || (m % 10 === 0 && !Object.keys(CLOUD_AT_MINUTE).some((k) => idle(Number(k))));
 }
 
 /**
@@ -207,27 +223,36 @@ export async function runSection(
  *   snapshots   space 144 + sky 24·S + clim 3·S + ens ≈ 4·S (a new ECMWF run ~6-hourly; ≤ 24·S while its fetch fails)
  *   om:cost     a reservation before each Open-Meteo-spending run, and a settle write only if the actual cost differs
  *               from the estimate: ≤ 2 × (24 + 3 + 4)·S, or ≤ 2 × (24 + 3 + 24)·S while an ens fetch keeps failing
- *   attempt:*   only while a bootstrap keeps failing: at most one per space tick, ≤ 144
+ *   attempt:*   only while a bootstrap keeps failing: at most one per bootstrap tick, ≤ 48 at 62 sites (2 idle
+ *               slots an hour), ≤ 96 at 31 (4), ≤ 144 at 93 (no idle slot: space ticks)
  *   A rebuilt catalog that moves a shard's points re-bootstraps that shard's sections once (≤ 5 per shard).
- *   S = 2 (62 sites): snapshots 206 (≤ 246) + om:cost 62–124 (≤ 204) → typical 268–330; worst with attempts ≤ 594.
+ *   S = 2 (62 sites): snapshots 206 (≤ 246) + om:cost 62–124 (≤ 204) → typical 268–330; worst with attempts ≤ 498.
  *   S = 3 (93 sites): snapshots 237 (≤ 297) + om:cost 93–186 (≤ 306) → typical 330–423; worst with attempts ≤ 747.
- * (scheduled.test.ts recomputes the typical counts from sectionsDue.) A run whose slot the catalog does not use
- * reads and writes nothing. At most one absent section is bootstrapped per run, so no invocation does two
- * sections' work (CPU), and the estimated Open-Meteo cost is recorded before the calls, so a run killed mid-way
- * still counts its spend. Only the space tick (which may bootstrap) reads every section's head; other runs read
- * only their own section's.
+ * (scheduled.test.ts recomputes these from sectionsDue; the alert cron's own writes are counted in alerts.ts.) An
+ * idle run with nothing to bootstrap writes nothing. At most one section runs per invocation (bootstrapTick), and the
+ * estimated Open-Meteo cost is recorded before the calls, so a run killed mid-way still counts its spend. Only a
+ * bootstrap tick reads every section's head; other runs read only their own section's.
  */
+/**
+ * The cron's worst-case KV writes a day for S point shards, as itemised above: 498 at S = 2 (62 sites), 747 at S = 3.
+ * Attempt keys: one per bootstrap tick, i.e. per idle cloud slot (6 cloud slots an hour minus sky + ens per shard), or
+ * every space tick when no slot is idle.
+ */
+const idleSlotsPerHour = (shards: number) => Math.max(0, 6 - 2 * shards);
+export const cronKvWritesWorst = (shards: number) =>
+  144 + (24 + 3 + 24) * shards + 2 * (24 + 3 + 24) * shards + (idleSlotsPerHour(shards) > 0 ? 24 * idleSlotsPerHour(shards) : 144);
+
 export async function runScheduled(kv: Kv, deps: Deps, at: Date): Promise<void> {
   const tRun = Date.now();
   const active = deps.sections;
-  const headed = at.getUTCMinutes() % 10 === 0 ? active : sectionsDue(at, new Set(active), active).scheduled;
+  const headed = bootstrapTick(at, active) ? active : sectionsDue(at, new Set(active), active).scheduled;
   if (headed.length === 0) return;
   const heads = await Promise.all(headed.map((s) => kv.getWithMetadata<SnapMeta>(snapKey(s), 'stream')));
   const headsMs = Date.now() - tRun;
   const stored = new Map(headed.map((s, i) => [s, heads[i]!.value]));
   const metaOf = (s: SectionId) => heads[headed.indexOf(s)]!.metadata;
   // A point shard stored for other points than the catalog's (a rebuilt catalog, or a value from before the hash was
-  // kept) counts as absent: bootstrapped from the next space tick, fetched in full at its own slot (ens without the
+  // kept) counts as absent: bootstrapped on the next bootstrap tick, fetched in full at its own slot (ens without the
   // "same run" skip), and its old entries are never kept, so no batch for the old points survives a failed fetch.
   const hashOf = (s: SectionId) => (s === 'space' ? null : sitesHash(shardPoints(deps.points, sectionInfo(s).shard)));
   const usable = (s: SectionId) => {

@@ -12,6 +12,7 @@ Each line: `- [Title](category/file.md) - one sentence saying when this matters.
 - [SWPC watches have no "Valid To:"; validity is per UTC day](codebase/swpc-watch-validity-is-per-day.md) - when parsing watches/warnings, or a storm watch has no effect on the state.
 - [GFZ forecast files update hourly; 2 of 3 are shifted off the 3-h grid](codebase/gfz-forecast-files-are-hourly-and-shifted.md) - when reading GFZ Kp/Hp30 ensembles, especially from a scheduled job.
 - [Keep each forecast paired with the files that date it](codebase/run-metadata-must-stay-paired.md) - when changing the worker's keep-previous logic or how the builder sets issuedAt.
+- [Open-Meteo bills variables × models per location](codebase/open-meteo-cost-weights.md) - before adding a variable or model to an Open-Meteo request, or changing the site count.
 - [Site ids and catalog order are contracts; mapped hours mean "may be closed"](codebase/site-ids-and-order-are-contracts.md) - before rebuilding the destination pipeline, touching site-ids.json, or changing access-label rules.
 - [Seed-site magnetic latitude is computed only up to 2028-12-01](codebase/magnetic-latitude-dates-run-out.md) - when live shows Can't tell everywhere, sites change, or after mid-January 2029.
 

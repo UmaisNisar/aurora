@@ -12,7 +12,7 @@ interface Stored {
 /** In-memory Workers KV with the limits that matter here: metadata ≤ 1024 bytes, TTL ≥ 60 s. Counts operations. */
 export class FakeKv implements Kv {
   readonly data = new Map<string, Stored>();
-  readonly ops = { get: 0, getMeta: 0, put: 0, list: 0 };
+  readonly ops = { get: 0, getMeta: 0, put: 0, list: 0, delete: 0 };
   /** Keys whose value stream (getWithMetadata 'stream') was actually read, not just opened and cancelled. */
   readonly streamsRead: string[] = [];
   /** Keys whose put() throws, to simulate a failed KV write. */
@@ -68,6 +68,11 @@ export class FakeKv implements Kv {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, s]) => (s.metadata === undefined ? { name } : { name, metadata: s.metadata as M }));
     return { keys, list_complete: true };
+  }
+
+  async delete(key: string): Promise<void> {
+    this.ops.delete++;
+    this.data.delete(key);
   }
 
   /** The stored section decoded as the phone decodes it (framed or legacy); null when absent or unreadable. */

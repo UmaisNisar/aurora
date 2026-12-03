@@ -1,7 +1,7 @@
 // Raw provider responses → Bundle (validated against the contract mirror). Pure: no Node APIs, so the same
 // code builds recorded/replay bundles in Node and the live bundle on the phone.
 // Never fills a gap: a value the source did not give is null, and every bundle states what is missing.
-import type { ActivityScenario, Bundle, ComponentName, DataOrigin, Provenance, SkyScenario, Watch } from '../../core/src/types/index.ts';
+import type { ActivityScenario, Bundle, ComponentName, DataOrigin, Provenance, SiteWeather, SkyScenario, Watch } from '../../core/src/types/index.ts';
 import {
   isGeomagneticCode, messagePeriods, omForm, parseGfzEnsemble, parseGfzIndex, parseOpenMeteo, parseOpenMeteoMeta, parseSwpcAlerts, parseSwpcAlertsArchive,
   parseSwpcKpForecast, parseSwpcThreeDay, type OmLocation, type RawResponse, type SourceProvenance, type SwpcMessage,
@@ -13,6 +13,7 @@ import { pointsFor, type Point } from './requests.ts';
 import { bundleSchema, type SeedSite } from './schema.ts';
 import { SHARD_SIZE, sectionIdsFor, sectionInfo, shardCount, shardPoints, type SectionId, type Snapshot } from './snapshot.ts';
 import { SnapshotSource, type RawSource } from './source.ts';
+import { mergeSwpcKp } from './swpc-kp.ts';
 
 /**
  * The forecast sites a bundle is built for: the frozen seed catalog (data/sites/seed-sites.json) for recorded and
@@ -218,7 +219,7 @@ export function mlatDateFor(sites: readonly SeedSite[], referenceNow: string, ne
   return dates.reduce<string | null>((best, d) => (best === null || dist(d) < dist(best) ? d : best), null);
 }
 
-function sitesWith(ctx: Ctx, skyFor: (site: SeedSite) => SkyScenario[], nearestMlat = false): Bundle['sites'] {
+function sitesWith(ctx: Ctx, skyFor: (site: SeedSite) => SkyScenario[], nearestMlat = false, weatherFor: (site: SeedSite) => SiteWeather | undefined = () => undefined): Bundle['sites'] {
   const date = ctx.ref.slice(0, 10);
   const { osm, generatedAt, sites } = ctx.catalog;
   const mDate = mlatDateFor(sites, ctx.ref, nearestMlat);
@@ -238,7 +239,10 @@ function sitesWith(ctx: Ctx, skyFor: (site: SeedSite) => SkyScenario[], nearestM
   if (missingMlat) ctx.disclosure.push(mDate === date
     ? `Magnetic latitude is not computed for ${date} at ${missingMlat} sites; those sites show "Can't tell".`
     : `Magnetic latitude is not computed within ${MLAT_MAX_DAYS} days of ${date} at ${missingMlat} sites; those sites show "Can't tell".`);
-  return sites.map(({ mlatByDate, ...s }) => ({ ...s, mlat: mDate === null ? null : (mlatByDate?.[mDate] ?? null), sky: { scenarios: skyFor(s) } }));
+  return sites.map(({ mlatByDate, ...s }) => {
+    const weather = weatherFor(s);
+    return { ...s, mlat: mDate === null ? null : (mlatByDate?.[mDate] ?? null), sky: { scenarios: skyFor(s) }, ...(weather ? { weather } : {}) };
+  });
 }
 
 /**
@@ -312,20 +316,15 @@ function current(ctx: Ctx, origin: 'recorded' | 'live', seedId: string, shards: 
   }
   const swpc = ctx.need('swpc-kp-forecast', parseSwpcKpForecast, 'SWPC Kp forecast');
   if (swpc) {
-    const predicted = swpc.value.filter((r) => r.kind === 'predicted');
     const three = ctx.need('swpc-3day', parseSwpcThreeDay, 'SWPC 3-day forecast text');
-    // The text may date the JSON (and fill its missing blocks) only if it was issued no later than the JSON
-    // was retrieved. A text issued afterwards cannot describe that JSON: a kept day-old JSON would otherwise
-    // take a fresh text's issue time and look fresh. An older text (e.g. kept after a failed fetch) whose
-    // values match still dates the JSON, which errs old; requiring the same fetch run would instead leave
-    // the JSON undated, aged from its own (fresh) retrievedAt.
-    const kpAt = Date.parse(swpc.provenance.retrievedAt ?? '');
-    const textUsable = three !== null && Date.parse(three.value.issuedAt) <= kpAt;
-    const matches = textUsable && predicted.every((r) => { const t = three.value.kp.find((k) => k.time === r.time); return !t || t.kp === r.kp; }) && predicted.some((r) => three.value.kp.some((k) => k.time === r.time));
-    const issuedAt = matches ? three!.value.issuedAt : null;
+    // The text dates the JSON only under mergeSwpcKp's rule (issued no later than the JSON was retrieved, values
+    // agree). An older text (e.g. kept after a failed fetch) whose values match still dates the JSON, which errs
+    // old; requiring the same fetch run would instead leave the JSON undated, aged from its own (fresh) retrievedAt.
+    const merged = mergeSwpcKp(swpc.value, three?.value ?? null, swpc.provenance.retrievedAt);
+    const { matches, textUsable, issuedAt } = merged;
     // The JSON sometimes omits the current UTC day; the matching 3-day text (same issue) fills only those blocks.
-    const fromJson = toBlocks(new Map(predicted.map((r) => [Date.parse(r.time), r.kp])), g.blockStart, g.blocks);
-    const fromText = matches ? toBlocks(new Map(three!.value.kp.map((k) => [Date.parse(k.time), k.kp])), g.blockStart, g.blocks) : fromJson.map(() => null);
+    const fromJson = toBlocks(merged.fromJson, g.blockStart, g.blocks);
+    const fromText = toBlocks(merged.fromText, g.blockStart, g.blocks);
     const kp3h = fromJson.map((v, i) => v ?? fromText[i] ?? null);
     const nText = fromJson.filter((v, i) => v === null && fromText[i] != null).length;
     const nJson = fromJson.filter((v) => v !== null).length;
@@ -355,7 +354,9 @@ function current(ctx: Ctx, origin: 'recorded' | 'live', seedId: string, shards: 
     'Light pollution is not assessed yet (bortleEst is empty for every site).',
   );
   const bySite = new Map(skies.flatMap((k) => [...k.bySite]));
-  const sites = sitesWith(ctx, (site) => bySite.get(site.id) ?? [], live);
+  const weather = new Map(skies.flatMap((k) => [...k.weatherBySite]));
+  if (weather.size) ctx.disclosure.push(`Weather: temperature at 2 m and wind at 10 m from the same deterministic forecast (GEM, else GFS) at ${weather.size} of ${ctx.points.length} sites.`);
+  const sites = sitesWith(ctx, (site) => bySite.get(site.id) ?? [], live, (site) => weather.get(site.id));
   return { activity: { scenarios, observedRecent }, watches, sites };
 }
 
@@ -396,8 +397,29 @@ function skyShard(ctx: Ctx, origin: 'recorded' | 'live', seedId: string, sh: Sha
     }
     return [id, [...out, ...(clim.get(id) ?? [])]] as [string, SkyScenario[]];
   }));
+  const weatherBySite = new Map<string, SiteWeather>();
+  for (const { id } of sh.points) {
+    const loc = fc && locFor(sh.points, fc.value, id);
+    const w = loc && pGem && pGfs ? siteWeather(ctx, loc, [['gem_seamless', pGem], ['gfs_seamless', pGfs]]) : null;
+    if (w) weatherBySite.set(id, w);
+  }
   const members = ens?.value[0] ? Object.keys(ens.value[0].series).filter((k) => k.startsWith('cloud_cover')).length : 0;
-  return { bySite, members };
+  return { bySite, weatherBySite, members };
+}
+
+/**
+ * Temperature and wind per slot from the first model (GEM, then GFS) whose response holds either variable, labelled
+ * with that model's provenance; null when no model has them (requests made without the variables: replays, recorded
+ * captures). Models are never mixed within one site, so each value's provenance is the one named.
+ */
+function siteWeather(ctx: Ctx, loc: OmLocation, models: readonly [string, string][]): SiteWeather | null {
+  for (const [model, provenanceId] of models) {
+    const temperatureC = slotsOf(ctx, loc, 'temperature_2m', model);
+    const windKmh = slotsOf(ctx, loc, 'wind_speed_10m', model);
+    if (allNull(temperatureC) && allNull(windKmh)) continue;
+    return { temperatureC, windKmh, provenanceId };
+  }
+  return null;
 }
 
 // ─── Recorded bundle ─────────────────────────────────────────────────────────────────────────

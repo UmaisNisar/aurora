@@ -2,7 +2,9 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { sectionInfo, type SectionId, type ServiceStatus } from '../../../packages/bundle/src/snapshot.ts';
 import { SNAPSHOT_CONTENT_TYPE } from '../../../packages/bundle/src/snapshot-codec.ts';
+import { deviceRoutes } from './devices.ts';
 import { readCapped } from './fetcher.ts';
+import { outcomeRoutes } from './outcomes.ts';
 import { omCostKey } from './scheduled.ts';
 import { isoNoMs, sitesHash, snapKey, utcDay, type Bindings, type Deps, type SnapMeta } from './types.ts';
 
@@ -14,10 +16,11 @@ export const CELL_BOUNDS = { minLat: 41, maxLat: 57, minLon: -96, maxLon: -74 } 
 export const ORS_MATRIX_URL = 'https://api.openrouteservice.org/v2/matrix/driving-car';
 /**
  * openrouteservice allows 500 matrix requests a day, but each miss costs two KV writes (counter + cache). The cron's
- * worst case is <= 594 of KV Free's 1,000 writes a day at 62 sites (scheduled.ts), and alerts and outcome reports
- * need some too, so new cells stop at 150 (<= 300 writes). ORS is dormant until a key is configured.
+ * worst case is 498 of KV Free's 1,000 writes a day at 62 sites (scheduled.ts cronKvWritesWorst), and alerts and
+ * outcome reports need theirs (devices.ts ALERTS_KV_WRITES_WORST), so new cells stop at 50 (≤ 100 writes);
+ * devices.test.ts checks the sum. ORS is dormant until a key is configured.
  */
-export const ORS_DAILY_STOP = 150;
+export const ORS_DAILY_STOP = 50;
 const STATUS_CACHE_MS = 60_000;
 /**
  * Snapshots are held in memory per isolate for this long, so KV reads are bounded per isolate, not per request:
@@ -223,5 +226,7 @@ export function createApp(deps: Deps) {
   });
   app.all('/v1/drive-times', (c) => c.json({ error: 'method not allowed' }, 405, { Allow: 'POST' }));
 
+  deviceRoutes(app, deps);
+  outcomeRoutes(app, deps);
   return app;
 }

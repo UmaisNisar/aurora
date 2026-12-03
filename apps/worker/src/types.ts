@@ -16,11 +16,22 @@ export interface Kv {
   getWithMetadata<M>(key: string, type: 'arrayBuffer'): Promise<{ value: ArrayBuffer | null; metadata: M | null }>;
   put(key: string, value: string | ArrayBuffer | Uint8Array, options?: { expirationTtl?: number; metadata?: unknown }): Promise<void>;
   list<M>(options: { prefix: string; cursor?: string }): Promise<{ keys: { name: string; metadata?: M }[]; list_complete: boolean; cursor?: string }>;
+  delete(key: string): Promise<void>;
 }
 
 export interface Bindings {
   AURORA_KV: Kv;
   ORS_API_KEY?: string;
+  /** Web Push (RFC 8292): public key var (base64url, not a secret), private key secret, contact subject var. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  /** The app's https origin, opened by a notification tap (var). */
+  APP_URL?: string;
+  /** Bearer token for /v1/admin/* (secret). Unset → admin endpoints deny everything. */
+  ADMIN_TOKEN?: string;
+  /** Optional secret: when set, POST /v1/devices requires it as a Bearer token. Unset → open registration. */
+  REGISTRATION_CODE?: string;
 }
 
 /** Everything the handlers need from outside, injected so tests never touch the network or the real request builder. */

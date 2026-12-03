@@ -63,11 +63,16 @@ export const siteSchema = z.object({
   access: accessSchema,
   sourceUrl: z.string().url(),
   sky: z.object({ scenarios: z.array(skyScenarioSchema) }),
+  weather: z.object({
+    temperatureC: z.array(z.number().min(-90).max(60).nullable()),
+    windKmh: z.array(z.number().min(0).nullable()),
+    provenanceId: z.string().min(1),
+  }).optional(),
   flags: z.array(z.string()),
 });
 
-/** Seed-file entry: a Site without per-bundle sky, plus mlat per bundle date from the AACGM pipeline. */
-export const seedSiteSchema = siteSchema.omit({ sky: true }).extend({
+/** Seed-file entry: a Site without per-bundle sky or weather, plus mlat per bundle date from the AACGM pipeline. */
+export const seedSiteSchema = siteSchema.omit({ sky: true, weather: true }).extend({
   mlatByDate: z.record(z.string(), z.number()).optional(),
 });
 export type SeedSite = z.infer<typeof seedSiteSchema>;
@@ -119,6 +124,7 @@ export const bundleSchema = z.object({
     ...b.activity.observedRecent.map((o) => o.provenanceId),
     ...b.watches.map((w) => w.provenanceId),
     ...b.sites.flatMap((s) => s.sky.scenarios.map((x) => x.provenanceId)),
+    ...b.sites.flatMap((s) => (s.weather ? [s.weather.provenanceId] : [])),
   ];
   for (const r of new Set(refs)) if (!ids.has(r)) ctx.addIssue({ code: 'custom', message: `unknown provenanceId ${r}` });
   for (const s of b.activity.scenarios) if (s.kp3h.length !== b.blocks) ctx.addIssue({ code: 'custom', message: `scenario ${s.id}: ${s.kp3h.length} blocks, expected ${b.blocks}` });
@@ -127,6 +133,9 @@ export const bundleSchema = z.object({
       for (const arr of [sc.total, sc.low, sc.mid, sc.high, sc.visibilityM]) {
         if (arr && arr.length !== b.slots) ctx.addIssue({ code: 'custom', message: `${site.id}/${sc.id}: ${arr.length} slots, expected ${b.slots}` });
       }
+    }
+    for (const arr of site.weather ? [site.weather.temperatureC, site.weather.windKmh] : []) {
+      if (arr.length !== b.slots) ctx.addIssue({ code: 'custom', message: `${site.id}/weather: ${arr.length} slots, expected ${b.slots}` });
     }
   }
   if (b.activity.observedRecent.some((o) => o.time > b.referenceNow)) ctx.addIssue({ code: 'custom', message: 'observedRecent holds a time after referenceNow' });

@@ -167,11 +167,15 @@ test('expedition: passengers view, fast-forward to the site, red light, outcome 
   await expect(exp).toHaveClass(/exp--red/);
 
   await expect(exp.getByText('Saved on this device only. Nothing is sent.')).toBeVisible();
-  await exp.getByRole('radio', { name: 'Clouded out' }).check();
+  await exp.getByRole('group', { name: 'Did you see it with your eyes?' }).getByRole('radio', { name: 'No' }).check();
+  await exp.getByRole('group', { name: 'Did your phone camera show it?' }).getByRole('radio', { name: "Didn't try" }).check();
+  await exp.getByRole('group', { name: 'How was the sky?' }).getByRole('radio', { name: 'Clouded out' }).check();
   await exp.getByRole('button', { name: 'Save report' }).click();
   await expect(exp.getByRole('status').filter({ hasText: /^Saved at .* \(replay time\)\.$/ })).toBeVisible();
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('aurora.outcomes.v1') ?? '[]'));
-  expect(stored).toEqual([expect.objectContaining({ siteId: 'on-0005', bundleId: expect.any(String), mode: 'replay', outcome: 'clouded-out' })]);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('aurora.outcomes.v2') ?? '[]'));
+  expect(stored).toEqual([expect.objectContaining({ siteId: 'on-0005', bundleId: expect.any(String), mode: 'replay', eye: 'no', camera: 'not-tried', sky: 'clouded', asked: 'site' })]);
+  // A replay is practice: it never sets up the "next open" question.
+  expect(await page.evaluate(() => localStorage.getItem('aurora.trip.pending.v1'))).toBeNull();
 
   await exp.getByRole('button', { name: 'Exit' }).click();
   await expect(exp).toBeHidden();

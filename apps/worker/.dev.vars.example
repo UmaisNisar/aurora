@@ -1,1 +1,8 @@
 ORS_API_KEY=
+# Web Push: the private key file written by `node scripts/gen-vapid.mjs <file>` (JWK), and the public key it prints.
+VAPID_PRIVATE_KEY=
+VAPID_PUBLIC_KEY=
+# Bearer token for GET /v1/admin/outcomes. Unset means the admin endpoint refuses everyone.
+ADMIN_TOKEN=
+# Optional: when set, POST /v1/devices requires `Authorization: Bearer <code>`.
+REGISTRATION_CODE=

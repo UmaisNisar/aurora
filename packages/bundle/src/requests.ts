@@ -23,9 +23,13 @@ const ENSEMBLE_DATASET = 'ecmwf_ifs025_ensemble';
 /**
  * Open-Meteo weighted cost per location, from the `x-ratelimit-cost` headers of the 31-point recorded
  * capture (data/raw/recorded-20261130T0300Z/manifest.json): forecast 31.0, ensemble 158.1, ERA5 31.0 per
- * year. Open-Meteo bills every location in a batch, so cost scales with the point count.
+ * year. Open-Meteo bills every location in a batch, so cost scales with the point count. It also bills hourly
+ * series = variables × models (10 series = weight 1): the forecast's 5 sky variables plus temperature and wind for
+ * trip conditions, for 2 models, are 14 series, measured at 1.4 per location (2026-12-03).
  */
-export const OM_COST_PER_POINT = { forecast: 1, ensemble: 158.1 / 31, era5Year: 1 } as const;
+export const OM_COST_PER_POINT = { forecast: 1.4, ensemble: 158.1 / 31, era5Year: 1 } as const;
+/** Trip conditions (expedition: temperature, wind chill), fetched with the sky variables. */
+export const TRIP_VARS = ['temperature_2m', 'wind_speed_10m'] as const;
 const cost = (perPoint: number, points: readonly Point[]) => Math.round(perPoint * points.length * 10) / 10;
 
 const ERA5_VARS = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high';
@@ -58,7 +62,7 @@ export function sectionRequests(section: SectionId, nowIso: string, allPoints: r
         ...OM_META_DATASETS.filter((ds) => ds !== ENSEMBLE_DATASET).map((ds) => get(`om-meta-${ds}`, OPEN_METEO.meta(ds))),
         {
           key: 'om-forecast', url: OPEN_METEO.forecast, estimatedCost: cost(OM_COST_PER_POINT.forecast, points),
-          form: omForm(points, { hourly: SKY_VARS.join(','), models: 'gem_seamless,gfs_seamless', forecast_days: '3' }),
+          form: omForm(points, { hourly: [...SKY_VARS, ...TRIP_VARS].join(','), models: 'gem_seamless,gfs_seamless', forecast_days: '3' }),
         },
       ];
     case 'ens':

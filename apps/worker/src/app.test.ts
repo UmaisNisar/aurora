@@ -7,15 +7,17 @@ import { FakeKv, POINTS, allOk, makeDeps, type Route } from './test-helpers.ts';
 
 const NOW = new Date('2026-11-30T05:10:00Z');
 const CLIM_AT = new Date('2026-11-30T03:07:00Z');
-const SKY_BOOT = new Date('2026-11-30T05:00:00Z');
+const ENS_AT = new Date('2026-11-30T04:25:00Z');
+const SKY_AT = new Date('2026-11-30T05:05:00Z');
 const DT = `dt:v1:${sitesHash(POINTS)}:`;
 
 async function setup(opts: { orsKey?: string; routes?: Record<string, Route>; filled?: boolean; kv?: FakeKv; points?: typeof POINTS } = {}) {
   const kv = opts.kv ?? new FakeKv();
   if (opts.filled) {
     await runScheduled(kv, makeDeps(allOk(), CLIM_AT).deps, CLIM_AT); // the clim1 cron
-    await runScheduled(kv, makeDeps(allOk(), SKY_BOOT).deps, SKY_BOOT); // space + sky bootstrap
-    await runScheduled(kv, makeDeps(allOk(), NOW).deps, NOW); // space + ens bootstrap
+    await runScheduled(kv, makeDeps(allOk(), ENS_AT).deps, ENS_AT); // the ens slot
+    await runScheduled(kv, makeDeps(allOk(), SKY_AT).deps, SKY_AT); // the sky slot
+    await runScheduled(kv, makeDeps(allOk(), NOW).deps, NOW); // space
   }
   const { deps, calls, logs } = makeDeps(opts.routes ?? {}, NOW);
   if (opts.points) deps.points = opts.points;
@@ -38,7 +40,7 @@ describe('GET /v1/snapshot/:section', () => {
     const { kv, get } = await setup({ filled: true });
     const res = await get('/v1/snapshot/sky');
     expect(res.status).toBe(200);
-    expect(res.headers.get('etag')).toBe('"sky-2026-11-30T05:00:00Z"');
+    expect(res.headers.get('etag')).toBe('"sky-2026-11-30T05:05:00Z"');
     expect(res.headers.get('cache-control')).toBe('public, max-age=600');
     expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(kv.bytes('snap:sky'));
@@ -94,6 +96,7 @@ describe('GET /v1/status', () => {
     const routes = { ...allOk(), 'https://om.test/forecast': () => new Response('', { status: 503 }) };
     const kv = new FakeKv();
     await runScheduled(kv, makeDeps(routes, CLIM_AT).deps, CLIM_AT);
+    await runScheduled(kv, makeDeps(routes, SKY_AT).deps, SKY_AT);
     await runScheduled(kv, makeDeps(routes, NOW).deps, NOW);
     kv.data.delete('snap:clim1');
     kv.ops.get = kv.ops.getMeta = kv.ops.list = 0;
@@ -107,7 +110,7 @@ describe('GET /v1/status', () => {
     expect(Object.keys(body.sections)).toEqual(['space', 'sky', 'ens', 'clim1', 'clim2', 'clim3']);
     expect([body.sections.ens, body.sections.clim1, body.sections.clim2, body.sections.clim3]).toEqual([null, null, null, null]);
     // The forecast failed with nothing to keep, so no run metadata is stored for it either.
-    expect(body.sections.sky).toEqual({ fetchedAt: '2026-11-30T05:10:00Z', entries: [], failures: [{ key: 'om-forecast', reason: 'HTTP 503', at: '2026-11-30T05:10:00Z' }] });
+    expect(body.sections.sky).toEqual({ fetchedAt: '2026-11-30T05:05:00Z', entries: [], failures: [{ key: 'om-forecast', reason: 'HTTP 503', at: '2026-11-30T05:05:00Z' }] });
     expect(body.sections.space!.entries).toEqual([
       { key: 'swpc-kp-forecast', retrievedAt: '2026-11-30T05:10:00Z', status: 200 },
       { key: 'gfz-kp-ensemble', retrievedAt: '2026-11-30T05:10:00Z', status: 200 },
@@ -197,12 +200,12 @@ describe('POST /v1/drive-times', () => {
     expect(kv.data.get('ors:count:2026-11-30')!.value).toBe('1');
   });
 
-  it('refuses new cells once 150 ORS requests were made today, but still serves cached ones', async () => {
-    expect(ORS_DAILY_STOP).toBe(150);
+  it('refuses new cells once 50 ORS requests were made today, but still serves cached ones', async () => {
+    expect(ORS_DAILY_STOP).toBe(50);
     const { dt, calls, kv } = await setup({ orsKey: 'k', routes: { [ORS_MATRIX_URL]: orsOk } });
-    await kv.put('ors:count:2026-11-30', '149');
+    await kv.put('ors:count:2026-11-30', '49');
     expect((await dt('44.35,-79.30')).status).toBe(200);
-    expect(kv.data.get('ors:count:2026-11-30')!.value).toBe('150');
+    expect(kv.data.get('ors:count:2026-11-30')!.value).toBe('50');
     const res = await dt('44.40,-79.30');
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ routing: 'unavailable', reason: 'daily budget' });

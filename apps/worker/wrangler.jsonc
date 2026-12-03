@@ -16,8 +16,17 @@
     // space every 10 min; sky/sky2/sky3 hourly at :05/:15/:45; ens/ens2/ens3 at :25/:35/:55 (downloads only a new
     // ECMWF run); ERA5 year 1/2/3 at 03/04/05 UTC, shard 1/2/3 at :07/:17/:27 (clim1, clim1b, clim1c …).
     // A slot whose shard the catalog does not use reads and writes nothing. At most one Open-Meteo section a minute
-    // (≤ ~158 weighted calls, the limit is 600). Uses 3 of the account's 5 cron triggers.
-    "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "7,17,27 3,4,5 * * *"]
+    // (≤ ~158 weighted calls, the limit is 600). The 4th trigger (2-59/10) is the activity-only alert tick
+    // (src/alerts.ts), on minutes no section uses. Uses 4 of the account's 5 cron triggers.
+    "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "7,17,27 3,4,5 * * *", "2-59/10 * * * *"]
+  },
+  // Not secrets. VAPID_PUBLIC_KEY (base64url, printed by scripts/gen-vapid.mjs) is added here at deploy; the private
+  // key and ADMIN_TOKEN are Worker secrets (`wrangler secret put`), never in this file.
+  "vars": {
+    "APP_URL": "https://aurora.aurora-hunt.workers.dev",
+    "VAPID_SUBJECT": "https://aurora.aurora-hunt.workers.dev",
+    // Public half of the VAPID pair (not a secret); the private half is the Worker secret VAPID_PRIVATE_KEY.
+    "VAPID_PUBLIC_KEY": "BGHgMxa7HkG_V9rFrfRELTILkNKIi_vz9jPnzbq6yhUfLnWKn8gJ8VOaawR9ZloIvXePOjvG5ObQWfOn7VhM278"
   },
   "kv_namespaces": [
     {

@@ -99,8 +99,12 @@ moves, so the forecast-site count is capped by cost, not by design: **62 sites**
   shard (provenance `om-gem`, `om-gem-2`, …), so a missing or stale shard makes only its own sites "Can't tell"
   or aged, with a disclosure; it is never filled from another shard. `/v1/status` reads KV metadata only.
 - **Catalog rebuilds.** Each shard's KV metadata keeps a hash of its points; when a rebuilt catalog changes them,
-  the shard counts as absent and is fetched again from the next space ticks (not after the next ensemble run or
+  the shard counts as absent and is fetched again at its own slot (sky, ens) or the next idle slot (clim; not after the next ensemble run or
   the next day), so the phone is not left rejecting old batches.
+- **Bootstraps only in idle slots** (2026-12-03, Phase 5): a space tick that also bootstrapped a section measured
+  11–19 ms of CPU, so absent or changed sections are fetched only in cloud slots the catalog does not use (:45 and
+  :55 at 62 sites), one per invocation, clim shards first. All 11 sections fill within 3 h of a deploy. With no idle
+  slot (93 sites) the space tick bootstraps and goes over 10 ms.
 - **Site provenance.** For the live catalog the bundle cites the catalog's own `sources` (the Geofabrik OSM
   extract with its data timestamp, CPCAD, Ontario's Provincial Park Regulated, Parks Canada) and says how many
   sites are the hand-checked seed list and how many were labelled by rules from OSM tags. Recorded and replay
@@ -262,6 +266,57 @@ through `GET /v1/sky-ensemble?sites=…` (server-cached for 6 h).
 
 ## 8. Alerts and Web Push
 
+### Revision in Phase 5 (2026-12-03): activity-only alerts
+
+The full-engine loop described further down cannot run on Workers Free: building the bundle alone costs ~120 ms of
+CPU against a 10 ms limit (§1, Phase 2 revision). The owner decided on an **activity-only server trigger** instead.
+The design below is what is built; the original design after it stays as the target if the server ever gets compute.
+
+- **What the server knows:** a Kp threshold per device, computed on the phone (the lowest `kpReq` at magnetic midnight
+  among sites within the user's max drive), plus quiet hours, a nightly cap of 1–3 and the push subscription.
+  **No location, cell or site is ever sent or stored.**
+- **Device registry (KV, no D1):**
+  - `device:<id>` holds the SHA-256 of the device secret (never the secret), the alert settings, tonight's alert
+    state and the health fields. It expires after 45 days without use; a re-sync renews it at most weekly.
+  - `devices:index` lists the ids with their registration day, so the tick needs no `list()`.
+  - Endpoints: `POST /v1/devices` → `{deviceId, deviceSecret}` (secret shown once), then, with
+    `Authorization: Bearer <deviceSecret>`: `PUT /v1/devices/:id/alerts`, `GET /v1/devices/:id`
+    (`{lastCheckedAt, lastSentAt, healthy}`), `POST /v1/devices/:id/test` (3 a day), `DELETE /v1/devices/:id`.
+    `GET /v1/push/public-key` gives the VAPID public key.
+  - Limits: 6 devices in all and 3 new a day, both global (no per-IP storage); 3 setting changes a day per device.
+    An unchanged re-sync costs no KV write. `p256dh` must be a point on P-256 (checked by importing it).
+  - Devices whose pushes have failed for 48 h, or that never had a push accepted 48 h after registering, are evicted.
+  - Optional `REGISTRATION_CODE` secret: when set, registering needs it; `GET /v1/push/public-key` says whether.
+    Without it, someone with real browser subscriptions can still hold every device slot.
+- **alert-tick** has its own cron (minutes `2-59/10`, the 4th of the account's 5 triggers).
+  - It reads the stored `snap:space` value and decodes only the SWPC Kp forecast JSON and its 3-day text, merged by
+    the builder's own rule (`packages/bundle/src/swpc-kp.ts`).
+  - It computes tonight's value: the maximum forecast Kp over the 3-h blocks left in tonight's dark hours (21:00–05:00
+    Toronto), and during those hours the latest observed or estimated Kp.
+  - Then it applies `alerts-a1` (methodology §10.3) per device.
+  - Stale data (forecast older than 24 h, observation feed older than 30 min) gives no value and never fires.
+  - At most 4 pushes per invocation, failed attempts included. The rest spill to the next tick, in an order that
+    rotates; failing devices go last and back off exponentially. One device's error never stops the others.
+  - SWPC's `estimated` Kp (the current block) is called an "SWPC estimate", never observed.
+- **Push:** RFC 8291 aes128gcm and RFC 8292 VAPID (ES256), WebCrypto only (`apps/worker/src/webpush.ts`).
+  - Tested against the RFC 8291 §5 example byte for byte.
+  - Subscriptions are accepted only for Apple, Google, Mozilla and Microsoft push hosts.
+  - The payload is declarative (`{web_push: 8030, notification: {title, body, navigate, tag}}`) with the same fields
+    repeated at the top level for the service worker, plus `kind`, `night` and `policy`.
+  - Topic `night-<date>`, tag `aurora-<date>`. 404/410 delete the subscription.
+- **What the notification says:** activity only. "Activity is forecast to reach your threshold tonight. Open Aurora to
+  check clouds." Clouds, darkness and the moon are judged by the app when it opens, never by the server.
+- **Budgets:** the KV writes per day are counted in `apps/worker/src/devices.ts` (`KV_BUDGET`). Worst case for alerts
+  and outcome reports is ≤ 264. Adding the cron's worst case at 62 sites (594) and the ORS stop (50 misses, ≤ 100)
+  gives ≤ 958 of 1,000; a test computes the sum from the constants.
+- **Other Phase 5 endpoints:**
+  - `GET /v1/ovation` streams SWPC's OVATION JSON through unread.
+  - `POST /v1/devices/:id/outcomes` (device secret) takes opt-in outcome reports: site id, night and answers, no
+    position. One key per device and night, 3 writes each, nights up to 2 days back; no `list()` on this path.
+  - `GET /v1/admin/outcomes?night=` needs `ADMIN_TOKEN`.
+
+Original design (deferred):
+
 - **Device registration:**
   - `POST /v1/devices` returns `{deviceId, deviceSecret}`. Only a hash of the secret is stored.
   - `PUT /v1/devices/:id/alerts` sends `{subscription, prefs, originCell}`.
@@ -318,6 +373,11 @@ verification_bins(component, region, lead_bin, p_bin, month, n, hits, sum_sq_err
 - **Rate limits:**
   - Per IP for `/v1/drive-times` and `/v1/devices`, using the Workers rate-limiting binding. Its
     availability on Free is not yet verified; the fallback is a D1 counter.
+  - As built (Phase 5): `/v1/drive-times` keeps a per-isolate, in-memory per-IP brake. `/v1/devices` uses global
+    caps held in KV (10 devices, 5 new a day), and outcome reports use a per-night cap and a per-isolate brake. No
+    IP is stored anywhere.
+  - Device secrets are 32 random bytes. KV keeps their SHA-256, compared in constant time. The admin token is
+    compared the same way, both sides hashed, and an unset token denies everyone.
   - The global ORS budget guard (§7).
 - **Logs:** ids, cells and counts only. No IPs, coordinates finer than a cell, subscriptions or
   secrets.

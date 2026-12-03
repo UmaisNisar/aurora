@@ -1,4 +1,4 @@
-import { LONG_DRIVE_RISK } from '@aurora/core';
+import { alertThreshold, LONG_DRIVE_RISK } from '@aurora/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, LatLon } from '@aurora/core';
 import { Icon, ICON_PREFS, MapButtons, ModeBanner, RoundButton, StatusPill, type LayerToggles } from './chrome/Chrome.tsx';
@@ -23,7 +23,11 @@ import { ConfirmStart } from './components/ConfirmStart.tsx';
 import { straightLineRadiusKm } from './map/geo.ts';
 import { MapView, type MapHandle, type MapMood, type MapSite } from './map/MapView.tsx';
 import { PrefsSheet } from './prefs/PrefsSheet.tsx';
-import { loadPrefs, roundOrigin, savePrefs, type PrefsState } from './prefs/prefs.ts';
+import { loadPrefs, roundOrigin, savePrefs, toTripPrefs, type PrefsState } from './prefs/prefs.ts';
+import { loadAlerts, resync, saveAlerts, uploadReports, type AlertSettings } from './alerts/alerts.ts';
+import type { Threshold } from './alerts/AlertsSettings.tsx';
+import { NextOpenAsk } from './expedition/OutcomeForm.tsx';
+import { answersOf, loadOutcomes, loadPending, saveOutcome, savePending, type Answers } from './expedition/outcomes.ts';
 import { BottomSheet } from './sheet/BottomSheet.tsx';
 import type { Detent } from './sheet/detents.ts';
 
@@ -48,6 +52,16 @@ export function App() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const mapRef = useRef<MapHandle>(null);
   const tz = prefs.timeZone;
+  const [alerts, setAlerts] = useState<AlertSettings>(loadAlerts);
+  const updateAlerts = (a: AlertSettings) => {
+    setAlerts(a);
+    saveAlerts(a);
+  };
+  // Asked on the next open after a live expedition, once its arrival time has passed (methodology §12.1).
+  const [ask, setAsk] = useState(() => {
+    const p = loadPending();
+    return p && Date.parse(p.arrivalAt) <= Date.now() ? p : null;
+  });
   // Candidate stops: tiles in view at zoom >= 9 for the map, tiles around the selected site for its briefing.
   const [view, setView] = useState<{ zoom: number; bounds: Bounds } | null>(null);
   const [stopId, setStopId] = useState<string | null>(null);
@@ -142,6 +156,37 @@ export function App() {
   const siteFiles = useMemo(() => (idx && selectedSite ? tilesInView(idx, boxAround(selectedSite.lat, selectedSite.lon, STOP_RADIUS_KM)) : []), [idx, selectedSite]);
   const siteStops = useTiles(siteFiles);
   const topInset = 112 + (mode && mode !== 'live' ? 40 : 0);
+  // The alert threshold comes from the live catalog only, recomputed on every open (and when the prefs change).
+  const liveSites = sources.live.status === 'ready' ? sources.live.bundle.sites : null;
+  const threshold = useMemo<Threshold>(() => {
+    if (!prefs.origin) return { reason: 'Set a start point first: the threshold depends on which sites are within your drive.' };
+    if (!liveSites) return { reason: "Waiting for live data from Aurora's server to work out your threshold." };
+    const th = alertThreshold(liveSites, prefs.origin, prefs.maxDriveMin);
+    return th ? { kp: th.kp, siteName: liveSites.find((s) => s.id === th.siteId)?.name ?? th.siteId } : { reason: 'No forecast site within your maximum drive.' };
+  }, [liveSites, prefs.origin, prefs.maxDriveMin]);
+  const thresholdKp = 'kp' in threshold ? threshold.kp : null;
+  const synced = useRef(false);
+  useEffect(() => {
+    if (synced.current || thresholdKp === null) return;
+    synced.current = true; // once per app open: the subscription and a fresh threshold
+    // One after the other, so an evicted device is registered again only once; the upload reads what resync saved.
+    void (async () => {
+      await resync(alerts, updateAlerts, thresholdKp, tz).catch(() => undefined);
+      await uploadReports(loadAlerts(), updateAlerts).catch(() => undefined);
+    })();
+  }, [thresholdKp, alerts, tz]);
+  const answerAsk = (a: Answers) => {
+    if (!ask) return '';
+    const at = new Date().toISOString();
+    const ok = saveOutcome({
+      id: `${ask.tripId}|next-open`, tripId: ask.tripId, siteId: ask.siteId, bundleId: ask.bundleId, mode: 'live', at, night: ask.night,
+      ...a, asked: 'next-open', methodVersion: ask.methodVersion, stateShown: ask.stateShown, pShown: ask.pShown, uploaded: false,
+    });
+    savePending(null);
+    void uploadReports(alerts, updateAlerts).catch(() => undefined);
+    return ok ? 'Saved. Thank you.' : "Couldn't save: storage is blocked on this device.";
+  };
+  const trip = useMemo(() => toTripPrefs(prefs), [prefs]);
   const expedition = ready && expeditionId ? ready.result.ranked.find((r) => r.siteId === expeditionId) ?? null : null;
   const expeditionSite = expedition ? sitesById.get(expedition.siteId) : undefined;
 
@@ -175,7 +220,8 @@ export function App() {
           name={siteName(selected.siteId)}
           onBack={() => setSelectedId(null)}
           accessTag={accessTag(selected.siteId)}
-          onStart={ready.bundle.mode === 'live' ? undefined : () => {
+          routeTo={site}
+          onStart={() => {
             // A site posted as closed at night needs an explicit confirmation that quotes the rule.
             if (site?.access.status === 'posted-hours-closed-at-night') setConfirmId(selected.siteId);
             else setExpeditionId(selected.siteId);
@@ -287,6 +333,9 @@ export function App() {
             setPicking(true);
           }}
           driveNote={driveNote}
+          alerts={alerts}
+          onAlertsChange={updateAlerts}
+          threshold={threshold}
         />
         <ConfirmStart
           site={confirmId ? sitesById.get(confirmId) ?? null : null}
@@ -309,14 +358,29 @@ export function App() {
           stopData={stopIndex}
         />
       </div>
-      {ready && expedition && expeditionSite && (
+      {ready && expedition && expeditionSite && trip && (
         <Expedition
           evaluation={expedition}
           site={expeditionSite}
           bundle={ready.bundle}
+          trip={trip}
+          liveNowMs={live?.engineNowMs ?? Date.parse(ready.result.referenceNow)}
           referenceNow={ready.result.referenceNow}
           timeZone={tz}
           onExit={() => setExpeditionId(null)}
+          onReported={() => void uploadReports(alerts, updateAlerts).catch(() => undefined)}
+        />
+      )}
+      {ask && !expedition && (
+        <NextOpenAsk
+          siteName={ask.siteName}
+          initial={answersOf(loadOutcomes().find((r) => r.tripId === ask.tripId))}
+          onSave={answerAsk}
+          onClose={() => {
+            savePending(null); // asked once
+            setAsk(null);
+          }}
+          note={alerts.shareReports ? 'Saved on this device and shared (site and night only).' : 'Saved on this device only. Nothing is sent.'}
         />
       )}
     </>
