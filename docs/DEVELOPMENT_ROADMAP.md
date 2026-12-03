@@ -164,6 +164,17 @@ privacy review shows no raw coordinates server-side.
 
 ## Phase 6 — Verification and calibration infrastructure
 
+> **Status 2026-12-03:** built; committed on `phase-6/verification`.
+> - `packages/verification`: Brier, BSS (vs the sample's own base rate), log loss, reliability bins and logistic
+>   slope/intercept, ROC AUC, a block bootstrap by night, and the pre-registered "Calibrated" switch (§12.3),
+>   computed and reported, never applied automatically. Persistence as a reference and a per-region split are not
+>   built yet (one region today).
+> - `scripts/verify` + `.github/workflows/verify.yml` (nightly 10:23 UTC): GFZ Kp truth (definitive vs provisional
+>   kept apart), ERA5 effective-cloud truth (visibility not verifiable), truth cached as new files, reports in
+>   `reports/<date>/` on the `forecast-log` branch.
+> - Both workflows split into a read-only build job and a publish job that never runs npm code.
+> - Gate: the first report exists only once truth covers logged windows (ERA5 lags ~5 days); see the handoff.
+
 - `packages/verification`: Brier, BSS, log loss, reliability bins, ROC AUC, bootstrap CIs.
 - Nightly jobs: activity exceedance vs GFZ definitive Hp30, and sky clear fraction vs
   historical/analysis cloud. Both need **no users**, so they are possible weeks after Phase 3
