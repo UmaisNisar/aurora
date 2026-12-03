@@ -89,7 +89,7 @@ export function MapButtons(props: { layers: LayerToggles; onLayersChange: (l: La
           </label>
           {['Clouds at window', 'Light pollution', 'Aurora view line'].map((name) => (
             <label key={name} className="layers__row layers__row--off">
-              <input type="checkbox" disabled /> {name} <small>not yet</small>
+              <input type="checkbox" disabled /> {name} <small>{name === 'Light pollution' ? 'not yet measured' : 'not yet'}</small>
             </label>
           ))}
         </div>

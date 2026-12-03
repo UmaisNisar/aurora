@@ -1,0 +1,42 @@
+{
+ "cpcad": {
+  "file": "ProtectedConservedArea_2025.zip",
+  "url": "https://data-donnees.az.ec.gc.ca/api/file?path=%2Fspecies%2Fprotectrestore%2Fcanadian-protected-conserved-areas-database%2FDatabases%2FProtectedConservedArea_2025.zip",
+  "title": "Canadian Protected and Conserved Areas Database (CPCAD) 2025, Environment and Climate Change Canada",
+  "licence": "Open Government Licence - Canada",
+  "resolvedUrl": "https://data-donnees.az.ec.gc.ca/public//species/protectrestore/canadian-protected-conserved-areas-database/Databases/ProtectedConservedArea_2025.zip",
+  "retrievedAt": "2026-12-03T04:29:15Z",
+  "bytes": 132159054,
+  "sha256": "39ad7a58aec50b3e216c5d6958968fac286095cff5229dfdf331b3a1f9befaee"
+ },
+ "ontario-parks": {
+  "file": "provincial-park-regulated.geojson",
+  "url": "https://hub.arcgis.com/api/v3/datasets/c5191fcd8a944eaf91920b4ed914825a_4/downloads/data?format=geojson&spatialRefId=4326&where=1%3D1",
+  "title": "Provincial Park Regulated (Ontario Ministry of Natural Resources, via Ontario GeoHub)",
+  "licence": "Open Government Licence - Ontario",
+  "resolvedUrl": "https://hub.arcgis.com/api/v3/datasets/c5191fcd8a944eaf91920b4ed914825a_4/downloads/data?format=geojson&spatialRefId=4326&where=1%3D1",
+  "retrievedAt": "2026-12-03T04:29:04Z",
+  "bytes": 81081572,
+  "sha256": "5c05257491589f764ab74dc02da861414b47d34677c5e2e7f4a8290ea9d63379"
+ },
+ "osm": {
+  "file": "ontario-latest.osm.pbf",
+  "url": "https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf",
+  "title": "OpenStreetMap, Geofabrik Ontario extract",
+  "licence": "ODbL 1.0 (c) OpenStreetMap contributors",
+  "resolvedUrl": "https://download.geofabrik.de/north-america/canada/ontario/ontario-261201.osm.pbf",
+  "retrievedAt": "2026-12-03T04:54:41Z",
+  "bytes": 1016697652,
+  "sha256": "395aad721738120fc970cdfaccc1861bbb02ce7ec9d315a937725d4db8b2d635"
+ },
+ "parks-canada": {
+  "file": "parks-canada-places.geojson",
+  "url": "https://hub.arcgis.com/api/v3/datasets/0fb235ee5bb34e51a825add061dd1a21_0/downloads/data?format=geojson&spatialRefId=4326&where=1%3D1",
+  "title": "Places administered by Parks Canada",
+  "licence": "Open Government Licence - Canada",
+  "resolvedUrl": "https://hub.arcgis.com/api/v3/datasets/0fb235ee5bb34e51a825add061dd1a21_0/downloads/data?format=geojson&spatialRefId=4326&where=1%3D1",
+  "retrievedAt": "2026-12-03T04:29:05Z",
+  "bytes": 103872465,
+  "sha256": "eb80a8ef1d863b7d431eeea966acc61bc91186b49f01889a6390487f5155b97d"
+ }
+}

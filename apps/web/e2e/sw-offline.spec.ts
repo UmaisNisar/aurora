@@ -1,7 +1,7 @@
 // The real service worker, offline: a production build (vite build → vite preview, so sw.js is registered),
 // the /v1 API answered by a local stub from the recorded capture (through preview's /v1 proxy), then the
 // network cut with context.setOffline after the worker has cached the snapshots.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -11,8 +11,7 @@ import { expect, test } from '@playwright/test';
 import { build, preview, type Plugin, type PreviewServer } from 'vite';
 import { seed, sheet } from './helpers.ts';
 import { SNAPSHOT_CONTENT_TYPE } from '../../../packages/bundle/src/snapshot-codec.ts';
-import { SECTION_IDS as SECTIONS } from '../../../packages/bundle/src/snapshot.ts';
-import { CAPTURE_NEWEST, captureFramed } from './live-fixture.ts';
+import { CAPTURE_NEWEST, CAPTURE_SECTIONS as SECTIONS, captureCatalog, captureFramed } from './live-fixture.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CONFIG = join(ROOT, 'vite.config.ts');
@@ -35,6 +34,8 @@ test.beforeAll(async () => {
   test.setTimeout(240_000);
   out = mkdtempSync(join(tmpdir(), 'aurora-e2e-sw-'));
   await build({ root: ROOT, configFile: CONFIG, logLevel: 'warn', build: { outDir: out, emptyOutDir: true } });
+  // The capture covers the 31 seed sites only: ship those as sites.json, whatever the live catalog holds.
+  writeFileSync(join(out, 'data/bundles/sites.json'), JSON.stringify(captureCatalog()));
   const bodies = new Map(SECTIONS.map((s) => [`/v1/snapshot/${s}`, captureFramed(s)]));
   api = createServer((req, res) => {
     const body = bodies.get(req.url ?? '');

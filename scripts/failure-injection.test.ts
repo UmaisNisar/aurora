@@ -6,7 +6,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SECTION_IDS, buildLive, decodeSnapshot, encodeSnapshot, isoZ, pointsFor, sectionRequests, toRawSnapshot, toSnapshotEntry, type SectionId, type Snapshot, type SnapshotEntry } from '../packages/bundle/src/index.ts';
+import { buildLive, sectionIdsFor, decodeSnapshot, encodeSnapshot, isoZ, pointsFor, sectionRequests, toRawSnapshot, toSnapshotEntry, type SectionId, type Snapshot, type SnapshotEntry } from '../packages/bundle/src/index.ts';
 import { M0, REC_STATE_ORDER, evaluate, type Bundle, type EvaluationResult, type RecState, type SiteEvaluation, type TripPrefs } from '../packages/core/src/index.ts';
 import { compactKpHistory } from './build-bundle.ts';
 import { RAW, loadCatalog, loadKpHistory } from './lib/inputs.ts';
@@ -20,7 +20,7 @@ const H = 3_600_000;
 const catalog = loadCatalog();
 const kpFile = compactKpHistory(loadKpHistory());
 const points = pointsFor(catalog.sites);
-const SECTIONS = SECTION_IDS;
+const SECTIONS = sectionIdsFor(catalog.sites.length);
 const NO_CLIM: SectionId[] = ['space', 'sky', 'ens'];
 const SECTION_OF = new Map(SECTIONS.flatMap((s) => sectionRequests(s, REF, points).map((r) => [r.key, s] as const)));
 const prefs = (o: Partial<TripPrefs> = {}): TripPrefs => ({

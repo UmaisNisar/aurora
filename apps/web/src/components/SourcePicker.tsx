@@ -3,6 +3,8 @@ import type { LiveState } from '../live/useLive.ts';
 import { statusLines, useServiceStatus } from '../live/status.ts';
 import { formatTime } from '../lib/format.ts';
 import { LIVE_CHOICE, type BundleIndexEntry } from '../state/source.ts';
+import { attributionText } from '../candidates/candidates.ts';
+import type { IndexState } from '../candidates/useCandidates.ts';
 
 export interface SourcePickerProps {
   open: boolean;
@@ -17,6 +19,8 @@ export interface SourcePickerProps {
   timeZone: string;
   /** The loaded bundle's disclosure lines (what is real, recorded, reconstructed or missing). */
   disclosure: readonly string[] | null;
+  /** The candidate-stop index: its licence and attribution statements are shown verbatim. */
+  stopData: IndexState;
 }
 
 function liveSummary(live: LiveState, fallback: string | null, tz: string): string {
@@ -31,7 +35,7 @@ function liveSummary(live: LiveState, fallback: string | null, tz: string): stri
 }
 
 /** A sheet (not a tab) reached from the status pill or the mode banner. Same shell as Preferences. */
-export function SourcePicker({ open, onClose, index, selectedKey, onSelect, live, liveFallback, timeZone, disclosure }: SourcePickerProps) {
+export function SourcePicker({ open, onClose, index, selectedKey, onSelect, live, liveFallback, timeZone, disclosure, stopData }: SourcePickerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const liveShown = selectedKey === LIVE_CHOICE;
@@ -93,6 +97,25 @@ export function SourcePicker({ open, onClose, index, selectedKey, onSelect, live
         <section className="prefs__group">
           <h3>About the loaded data</h3>
           {disclosure ? disclosure.map((d, i) => <p key={i} className="disclosure">{d}</p>) : <p className="prefs__note">Loading…</p>}
+        </section>
+        <section className="prefs__group" aria-labelledby={`${titleId}-about`}>
+          <h3 id={`${titleId}-about`}>About &amp; data: map and stops</h3>
+          <p className="disclosure">
+            Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>.
+            Map tiles: OpenFreeMap, © OpenMapTiles.
+          </p>
+          {stopData.status === 'ready' ? (
+            <>
+              <p className="disclosure">{attributionText(stopData.index.licence)}</p>
+              {stopData.index.attribution.map((a, i) => <p key={i} className="disclosure">{attributionText(a)}</p>)}
+              <p className="prefs__note">
+                Stop data version {stopData.index.version}.
+                {!stopData.index.darkness || /not yet measured/i.test(stopData.index.darkness) ? ' Darkness not yet measured for any stop.' : ` Darkness: ${stopData.index.darkness}.`}
+              </p>
+            </>
+          ) : (
+            <p className="prefs__note">{stopData.status === 'error' ? "Couldn't load the stop data notice." : 'Loading…'}</p>
+          )}
         </section>
       </div>
     </dialog>

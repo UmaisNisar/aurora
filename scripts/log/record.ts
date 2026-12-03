@@ -24,15 +24,22 @@ export function siteOnlyPrefs(site: Site, pair: DuePair): TripPrefs {
 
 export interface FetchFailureNote { section: string; reason: string }
 
+/**
+ * 2: adds `siteSetVersion` (the live catalog the bundle was built for; null for a catalog without one) and a per-slot
+ * `dark` flag.
+ */
+export const RECORD_SCHEMA = 2;
+
 const r4 = (x: number | null) => (x === null || !Number.isFinite(x) ? x : Math.round(x * 1e4) / 1e4);
 
-export function toRecord(ev: SiteEvaluation, bundle: Bundle, pair: DuePair, ctx: { loggedAt: string; referenceNow: string; fetchFailures: FetchFailureNote[] }) {
+export function toRecord(ev: SiteEvaluation, bundle: Bundle, pair: DuePair, ctx: { loggedAt: string; referenceNow: string; siteSetVersion: string | null; fetchFailures: FetchFailureNote[] }) {
   const prov = new Map(bundle.provenance.map((p) => [p.id, p]));
   const from = Date.parse(pair.windowStart);
   const to = Date.parse(pair.windowEnd);
   return {
-    schema: 1 as const,
+    schema: RECORD_SCHEMA,
     loggedAt: ctx.loggedAt,
+    siteSetVersion: ctx.siteSetVersion,
     referenceNow: ctx.referenceNow,
     bundleIssuedAt: bundle.issuedAt,
     methodVersion: ev.methodVersion,
@@ -60,9 +67,11 @@ export function toRecord(ev: SiteEvaluation, bundle: Bundle, pair: DuePair, ctx:
         ? { id: p.id, origin: p.origin, retrievedAt: p.retrievedAt, issuedAt: p.issuedAt, status: f.status }
         : { id: f.provenanceId, origin: bundle.mode, retrievedAt: null, issuedAt: f.component === 'bundle' ? bundle.issuedAt : null, status: f.status };
     }),
-    // Component numbers the engine exposes per 30-min slot inside the standard window.
+    // Component numbers the engine exposes per 30-min slot inside the standard window. `dark` is the engine's own
+    // darkness class (it computes kpReq only for slots that are not 'not-dark'), so verification never has to infer
+    // darkness from kpReq, which is also null in a Can't-tell evaluation.
     slots: ev.slots.filter((s) => Date.parse(s.time) >= from && Date.parse(s.time) < to).map((s) => ({
-      time: s.time, kpReq: s.kpReq, kpMedian: r4(s.kpMedian), kpMin: r4(s.kpMin), kpMax: r4(s.kpMax), ceffByModel: s.ceffByModel, visibility: r4(s.visibility),
+      time: s.time, dark: s.dark !== 'not-dark', kpReq: s.kpReq, kpMedian: r4(s.kpMedian), kpMin: r4(s.kpMin), kpMax: r4(s.kpMax), ceffByModel: s.ceffByModel, visibility: r4(s.visibility),
     })),
     fetchFailures: ctx.fetchFailures,
   };

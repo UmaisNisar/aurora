@@ -6,7 +6,7 @@ import { runScheduled } from './scheduled.ts';
 import { FakeKv, POINTS, allOk, makeDeps, type Route } from './test-helpers.ts';
 
 const NOW = new Date('2026-11-30T05:10:00Z');
-const CLIM_AT = new Date('2026-11-30T03:35:00Z');
+const CLIM_AT = new Date('2026-11-30T03:07:00Z');
 const SKY_BOOT = new Date('2026-11-30T05:00:00Z');
 const DT = `dt:v1:${sitesHash(POINTS)}:`;
 
@@ -64,11 +64,10 @@ describe('GET /v1/snapshot/:section', () => {
     const res = await Promise.all(Array.from({ length: 50 }, (_, i) => get(`/v1/snapshot/${['space', 'sky', 'ens', 'clim1'][i % 4]}`)));
     expect(res.every((r) => r.status === 200)).toBe(true);
     expect(new Uint8Array(await res[0]!.arrayBuffer())).toEqual(kv.bytes('snap:space'));
-    await get('/v1/status');
-    expect(kv.ops.getMeta).toBe(6); // the four above, and clim2 and clim3 for the status
+    expect(kv.ops.getMeta).toBe(4);
     deps.now = () => new Date(NOW.getTime() + 60_000);
     await get('/v1/snapshot/sky');
-    expect(kv.ops.getMeta).toBe(7);
+    expect(kv.ops.getMeta).toBe(5);
   });
 
   it('sends no ETag for a value without metadata, so a changed value is never answered with 304', async () => {
@@ -101,6 +100,7 @@ describe('GET /v1/status', () => {
     const app = createApp(makeDeps({}, NOW).deps);
     const res = await app.request('/v1/status', {}, { AURORA_KV: kv });
     expect(kv.ops).toMatchObject({ getMeta: 6, get: 1, list: 0 }); // the get is the small om:cost key
+    expect(kv.streamsRead).toEqual([]); // metadata only: no snapshot bytes move, however many shards there are
     expect(res.headers.get('cache-control')).toBe('public, max-age=60');
     const body = (await res.json()) as ServiceStatus;
     expect(body).toMatchObject({ schema: 1, now: '2026-11-30T05:10:00Z', routing: 'unavailable', openMeteoCostToday: 62 }); // from om:cost: one clim year (31) + sky (31); a failed request still counts its reserved cost
@@ -197,12 +197,12 @@ describe('POST /v1/drive-times', () => {
     expect(kv.data.get('ors:count:2026-11-30')!.value).toBe('1');
   });
 
-  it('refuses new cells once 300 ORS requests were made today, but still serves cached ones', async () => {
-    expect(ORS_DAILY_STOP).toBe(300);
+  it('refuses new cells once 150 ORS requests were made today, but still serves cached ones', async () => {
+    expect(ORS_DAILY_STOP).toBe(150);
     const { dt, calls, kv } = await setup({ orsKey: 'k', routes: { [ORS_MATRIX_URL]: orsOk } });
-    await kv.put('ors:count:2026-11-30', '299');
+    await kv.put('ors:count:2026-11-30', '149');
     expect((await dt('44.35,-79.30')).status).toBe(200);
-    expect(kv.data.get('ors:count:2026-11-30')!.value).toBe('300');
+    expect(kv.data.get('ors:count:2026-11-30')!.value).toBe('150');
     const res = await dt('44.40,-79.30');
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ routing: 'unavailable', reason: 'daily budget' });

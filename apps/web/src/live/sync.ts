@@ -1,4 +1,4 @@
-import { decodeSnapshot, type SectionId, type Snapshot } from '@aurora/bundle';
+import { decodeSnapshot, sectionInfo, type SectionId, type Snapshot } from '@aurora/bundle';
 
 /** Set by the service worker (sw.js) when it answers from its cache because the network failed. */
 export const FALLBACK_HEADER = 'x-aurora-fallback';
@@ -10,7 +10,7 @@ export interface RefreshResult {
   /** A held snapshot was added, replaced or removed: the bundle must be rebuilt. */
   changed: boolean;
   /**
-   * Space, sky or ens was not refreshed on its latest attempt (this call or an earlier one): a network error,
+   * Space, or any sky or ens shard, was not refreshed on its latest attempt (this call or an earlier one): a network error,
    * any status other than 2xx/304/404, an unreadable body, or the service worker's cached copy. The
    * status line then says "Can't update" (or "Offline") instead of "Live". Climatology is a daily
    * baseline and does not count. A 404 counts as answered: the builder discloses the section as missing.
@@ -19,7 +19,7 @@ export interface RefreshResult {
   outcomes: Partial<Record<SectionId, SectionOutcome>>;
 }
 
-const LIVE_INPUTS: readonly SectionId[] = ['space', 'sky', 'ens'];
+const isLiveInput = (s: SectionId) => sectionInfo(s).kind !== 'clim';
 
 /** What the build worker does after a refresh: rebuild only when a held snapshot actually changed. */
 export function nextStep(built: boolean, r: RefreshResult, held: number): 'unavailable' | 'unchanged' | 'build' {
@@ -53,7 +53,7 @@ export class LiveSync {
     });
     return {
       changed: results.some((r) => r.changed),
-      notUpdating: LIVE_INPUTS.some((s) => this.unrefreshed.has(s)),
+      notUpdating: [...this.unrefreshed].some(isLiveInput),
       outcomes,
     };
   }

@@ -3,6 +3,12 @@
 **When this matters:** changing anything in `apps/worker` that touches response bodies, adding a section or
 provider, or a cron run's CPU creeping towards 10 ms.
 
+**Phase 4 (2026-12-03):** Open-Meteo sections are now point shards of ≤ 31 sites (`sky2`, `ens2`, `clim1b`, …), so
+each run still moves the bytes measured below; the crons moved (clim to :07/:17/:27, ens2 at :35). Non-space runs
+now open only their own section's KV head; space ticks open every active section's head (11 at 62 sites, 16 at 93,
+was 6). **Not yet measured on Cloudflare:** CPU of a space tick with 11 heads, of the shard-2 runs, and of an
+isolate start that imports the larger live catalog.
+
 - **Limit:** Workers Free allows 10 ms of CPU per invocation, for HTTP and cron alike. Cloudflare's docs say an
   isolate gets "some built-in flexibility" for infrequent overruns but is terminated if it overruns
   consistently. Runs of 35–80 ms all finished `ok` here, so an overrun does **not** show up as a failure at

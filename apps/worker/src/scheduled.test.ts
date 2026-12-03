@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { SECTION_IDS, type SectionId, type Snapshot, type SnapshotEntry } from '../../../packages/bundle/src/snapshot.ts';
+import { ALL_SECTION_IDS, sectionIdsFor, sectionInfo, type SectionId, type Snapshot, type SnapshotEntry } from '../../../packages/bundle/src/snapshot.ts';
+import { OM_COST_PER_POINT, sectionRequests } from '../../../packages/bundle/src/requests.ts';
 import { SNAPSHOT_MAGIC, encodeSnapshot, readFrame, type RawSnapshotEntry } from '../../../packages/bundle/src/snapshot-codec.ts';
 import { MAX_BODY_BYTES, readCapped, readCappedBytes } from './fetcher.ts';
-import { CRONS, ENSEMBLE_KEY, ENSEMBLE_META_KEY, assembleEntries, buildMeta, ensembleNeeded, runScheduled, sectionsDue } from './scheduled.ts';
-import { FakeKv, META_BODY, allOk, fakeRequests, makeDeps, ok, type Route } from './test-helpers.ts';
-import type { SnapMeta } from './types.ts';
+import { CRONS, ENSEMBLE_KEY, ENSEMBLE_META_KEY, OM_DAILY_BUDGET, OM_MINUTE_MAX, assembleEntries, buildMeta, ensembleNeeded, runScheduled, sectionsDue } from './scheduled.ts';
+import { FakeKv, META_BODY, POINTS, SECTIONS, allOk, fakeRequests, makeDeps, ok, type Route } from './test-helpers.ts';
+import { sitesHash, type SnapMeta } from './types.ts';
 
-const ALL = new Set<SectionId>(SECTION_IDS);
+const ALL = new Set<SectionId>(SECTIONS);
 const at = (iso: string) => new Date(iso);
 const entry = (key: string, body: string): SnapshotEntry => ({ key, url: 'u', requestBody: null, status: 200, retrievedAt: '2026-11-30T00:00:00Z', headers: {}, body });
 const rawEntry = (key: string, body: string): RawSnapshotEntry => ({ ...entry(key, ''), body: new TextEncoder().encode(body) });
@@ -24,18 +25,18 @@ const find = (s: Snapshot, key: string) => s.entries.find((e) => e.key === key);
 const cost = (kv: FakeKv, day = '2026-11-30') => kv.data.get(`om:cost:${day}`)?.value as string | undefined;
 /** One cron run at `iso`, with the clock reading the same time. */
 const run = (kv: FakeKv, routes: Record<string, Route>, iso: string) => runScheduled(kv, makeDeps(routes, at(iso)).deps, at(iso));
-/** Fills an empty KV on the regular schedule: clim1 03:35, clim2 04:35, space + sky bootstrap 05:00, ens 05:25, clim3 05:35. */
+/** Fills an empty KV on the regular schedule: clim1 03:07, clim2 04:07, space + sky bootstrap 05:00, clim3 05:07, ens 05:25. */
 const fill = async (kv: FakeKv, routes: Record<string, Route>) => {
-  for (const t of ['03:35', '04:35', '05:00', '05:25', '05:35']) await run(kv, routes, `2026-11-30T${t}:00Z`);
+  for (const t of ['03:07', '04:07', '05:00', '05:07', '05:25']) await run(kv, routes, `2026-11-30T${t}:00Z`);
 };
 /** Every stored section value's bytes, to tell which sections a run rewrote. */
-const snapBytes = (kv: FakeKv) => new Map(SECTION_IDS.map((s) => [s, kv.bytes(`snap:${s}`)]));
+const snapBytes = (kv: FakeKv) => new Map(SECTIONS.map((s) => [s, kv.bytes(`snap:${s}`)]));
 const sameBytes = (a: Uint8Array | null, b: Uint8Array | null) => (a === null || b === null ? a === b : a.length === b.length && a.every((x, i) => x === b[i]));
-const changed = (kv: FakeKv, before: ReturnType<typeof snapBytes>) => SECTION_IDS.filter((s) => !sameBytes(before.get(s)!, kv.bytes(`snap:${s}`)));
+const changed = (kv: FakeKv, before: ReturnType<typeof snapBytes>) => SECTIONS.filter((s) => !sameBytes(before.get(s)!, kv.bytes(`snap:${s}`)));
 
 describe('sectionsDue', () => {
-  const sched = (iso: string) => sectionsDue(at(iso), ALL).scheduled;
-  it('runs one section per invocation: space every 10 min, sky at :05, ens at :25, clim1/2/3 at 03:35, 04:35 and 05:35 UTC', () => {
+  const sched = (iso: string) => sectionsDue(at(iso), ALL, SECTIONS).scheduled;
+  it('runs one section per invocation: space every 10 min, sky at :05, ens at :25, clim1/2/3 at 03:07, 04:07 and 05:07 UTC', () => {
     expect(sched('2026-11-30T05:00:00Z')).toEqual(['space']);
     expect(sched('2026-11-30T05:10:00Z')).toEqual(['space']);
     expect(sched('2026-11-30T03:30:00Z')).toEqual(['space']);
@@ -43,37 +44,41 @@ describe('sectionsDue', () => {
     expect(sched('2026-11-30T03:05:00Z')).toEqual(['sky']);
     expect(sched('2026-11-30T05:25:00Z')).toEqual(['ens']);
     expect(sched('2026-11-30T23:25:00Z')).toEqual(['ens']);
-    expect(sched('2026-11-30T03:35:00Z')).toEqual(['clim1']);
-    expect(sched('2026-11-30T04:35:00Z')).toEqual(['clim2']);
-    expect(sched('2026-11-30T05:35:00Z')).toEqual(['clim3']);
-    expect(sched('2026-11-30T06:35:00Z')).toEqual([]);
-    expect(sched('2026-11-30T02:35:00Z')).toEqual([]);
-    expect(sched('2026-11-30T05:15:00Z')).toEqual([]);
-    expect(sectionsDue(at('2026-11-30T05:00:00Z'), ALL).bootstrap).toEqual([]);
+    expect(sched('2026-11-30T03:07:00Z')).toEqual(['clim1']);
+    expect(sched('2026-11-30T04:07:00Z')).toEqual(['clim2']);
+    expect(sched('2026-11-30T05:07:00Z')).toEqual(['clim3']);
+    expect(sched('2026-11-30T06:07:00Z')).toEqual([]);
+    expect(sched('2026-11-30T02:07:00Z')).toEqual([]);
+    expect(sched('2026-11-30T05:15:00Z')).toEqual([]); // sky2: not in a one-shard catalog
+    expect(sched('2026-11-30T03:17:00Z')).toEqual([]); // clim1b: likewise
+    expect(sectionsDue(at('2026-11-30T05:00:00Z'), ALL, SECTIONS).bootstrap).toEqual([]);
   });
 
-  it('agrees with CRONS minute by minute: a section exactly when one cron fires, never two, and every section daily', () => {
+  it('agrees with CRONS minute by minute: at most one section when one cron fires, never two, and every section of every catalog size daily', () => {
     const field = (f: string, v: number) => f === '*' || (f.startsWith('*/') ? v % Number(f.slice(2)) === 0 : f.split(',').map(Number).includes(v));
     const fires = (cron: string, d: Date) => {
       const [m, h] = cron.split(' ') as [string, string];
       return field(m, d.getUTCMinutes()) && field(h, d.getUTCHours());
     };
-    const seen = new Set<SectionId>();
-    for (let t = Date.parse('2026-11-30T00:00:00Z'); t < Date.parse('2026-12-01T00:00:00Z'); t += 60_000) {
-      const d = new Date(t);
-      const firing = Object.values(CRONS).filter((c) => fires(c, d)).length;
-      const due = sectionsDue(d, ALL).scheduled;
-      expect([firing <= 1, due.length], d.toISOString()).toEqual([true, firing]);
-      for (const s of due) seen.add(s);
+    for (const active of [SECTIONS, sectionIdsFor(62), sectionIdsFor(93)]) {
+      const seen = new Set<SectionId>();
+      for (let t = Date.parse('2026-11-30T00:00:00Z'); t < Date.parse('2026-12-01T00:00:00Z'); t += 60_000) {
+        const d = new Date(t);
+        const firing = Object.values(CRONS).filter((c) => fires(c, d)).length;
+        const due = sectionsDue(d, new Set(active), active).scheduled;
+        expect(firing <= 1 && due.length <= firing, d.toISOString()).toBe(true);
+        for (const s of due) seen.add(s);
+      }
+      expect([...seen].sort()).toEqual([...active].sort());
     }
-    expect([...seen].sort()).toEqual([...SECTION_IDS].sort());
+    expect(sectionIdsFor(93)).toEqual(ALL_SECTION_IDS);
   });
 
   it('bootstraps absent sections from the space cron only', () => {
-    expect(sectionsDue(at('2026-11-30T05:00:00Z'), new Set())).toEqual({ scheduled: ['space'], bootstrap: ['sky', 'ens', 'clim1', 'clim2', 'clim3'] });
-    expect(sectionsDue(at('2026-11-30T05:05:00Z'), new Set())).toEqual({ scheduled: ['sky'], bootstrap: [] });
-    expect(sectionsDue(at('2026-11-30T05:25:00Z'), new Set())).toEqual({ scheduled: ['ens'], bootstrap: [] });
-    expect(sectionsDue(at('2026-11-30T03:35:00Z'), new Set())).toEqual({ scheduled: ['clim1'], bootstrap: [] });
+    expect(sectionsDue(at('2026-11-30T05:00:00Z'), new Set(), SECTIONS)).toEqual({ scheduled: ['space'], bootstrap: ['sky', 'ens', 'clim1', 'clim2', 'clim3'] });
+    expect(sectionsDue(at('2026-11-30T05:05:00Z'), new Set(), SECTIONS)).toEqual({ scheduled: ['sky'], bootstrap: [] });
+    expect(sectionsDue(at('2026-11-30T05:25:00Z'), new Set(), SECTIONS)).toEqual({ scheduled: ['ens'], bootstrap: [] });
+    expect(sectionsDue(at('2026-11-30T03:07:00Z'), new Set(), SECTIONS)).toEqual({ scheduled: ['clim1'], bootstrap: [] });
   });
 });
 
@@ -123,7 +128,7 @@ describe('runScheduled', () => {
     expect(kv.streamsRead).toEqual([]);
     // A sky value stored before the split holds ensemble keys: a run that has to read it back keeps none of them.
     const old = [rawEntry(ENSEMBLE_META_KEY, META_BODY(1)), rawEntry(GFS_META, META_BODY(1)), rawEntry('om-forecast', 'old'), rawEntry(ENSEMBLE_KEY, 'old ens')];
-    await kv.put('snap:sky', encodeSnapshot({ section: 'sky', fetchedAt: '2026-11-30T05:00:00Z', failures: [], entries: old }), { metadata: { v: 1 } });
+    await kv.put('snap:sky', encodeSnapshot({ section: 'sky', fetchedAt: '2026-11-30T05:00:00Z', failures: [], entries: old }), { metadata: { v: 1, p: sitesHash(POINTS) } });
     await run(kv, { ...allOk(300), 'https://om.test/forecast': () => new Response('', { status: 503 }) }, '2026-11-30T07:05:00Z');
     expect(kv.streamsRead).toEqual(['snap:sky']);
     expect(kv.snapshot('sky')!.entries.map((e) => [e.key, e.body])).toEqual([[GFS_META, META_BODY(1)], ['om-forecast', 'old']]);
@@ -240,29 +245,29 @@ describe('runScheduled', () => {
     expect(meta(kv, 'ens').r).toBeUndefined();
   });
 
-  it('skips Open-Meteo requests that would take today past 3,000 and records "budget"', async () => {
+  it('skips Open-Meteo requests that would take today past 4,500 and records "budget"', async () => {
     const kv = new FakeKv();
     await fill(kv, allOk(100));
-    await kv.put('om:cost:2026-11-30', '2900');
-    await kv.put('om:cost:2026-11-29', '2900'); // yesterday's spend must not count
+    await kv.put('om:cost:2026-11-30', '4400');
+    await kv.put('om:cost:2026-11-29', '4400'); // yesterday's spend must not count
     const sky = makeDeps(allOk(999), at('2026-11-30T06:05:00Z'));
     await runScheduled(kv, sky.deps, at('2026-11-30T06:05:00Z'));
-    expect(sky.calls.some((c) => c.url === 'https://om.test/forecast')).toBe(true); // 2,900 + 31 fits
-    expect(cost(kv)).toBe('2931');
+    expect(sky.calls.some((c) => c.url === 'https://om.test/forecast')).toBe(true); // 4,400 + 31 fits
+    expect(cost(kv)).toBe('4431');
     const ensRun = makeDeps(allOk(999), at('2026-11-30T06:25:00Z'));
     await runScheduled(kv, ensRun.deps, at('2026-11-30T06:25:00Z'));
     expect(ensRun.calls.some((c) => c.url === ENS_URL)).toBe(false); // + 158.1 would not
     const ens = kv.snapshot('ens')!;
     expect(ens.failures.map((f) => [f.key, f.reason])).toEqual([[ENSEMBLE_KEY, 'budget']]);
     expect(find(ens, ENSEMBLE_META_KEY)!.body).toBe(META_BODY(100)); // the new run's meta is not paired with the old ensemble
-    expect(cost(kv)).toBe('2931');
+    expect(cost(kv)).toBe('4431');
 
-    await kv.put('om:cost:2026-11-30', '2990');
+    await kv.put('om:cost:2026-11-30', '4490');
     await run(kv, allOk(1234), '2026-11-30T07:05:00Z');
     const skipped = kv.snapshot('sky')!;
     expect(skipped.failures.map((f) => f.reason)).toEqual(['budget']);
     expect(find(skipped, GFS_META)!.body).toBe(META_BODY(999)); // still the forecast's own run
-    expect(cost(kv)).toBe('2990');
+    expect(cost(kv)).toBe('4490');
   });
 
   it('records Open-Meteo spend in om:cost once per spending run, even if the snapshot write fails', async () => {
@@ -324,7 +329,7 @@ describe('runScheduled', () => {
     await fill(kv, allOk());
     const days = ['2026-12-01', '2026-12-02'];
     for (const [s, y, hh] of [['clim1', 2023, '03'], ['clim2', 2024, '04'], ['clim3', 2025, '05']] as const) {
-      const iso = `${days[0]}T${hh}:35:00Z`;
+      const iso = `${days[0]}T${hh}:07:00Z`;
       const before = snapBytes(kv);
       kv.streamsRead.length = 0;
       const c = makeDeps(allOk(), at(iso));
@@ -336,10 +341,10 @@ describe('runScheduled', () => {
     }
     // A failed year keeps its old copy with its old retrievedAt and records why; no other year is touched.
     const before = snapBytes(kv);
-    await run(kv, { ...allOk(), 'https://om.test/era5/2023': () => new Response('', { status: 503 }) }, `${days[1]}T03:35:00Z`);
+    await run(kv, { ...allOk(), 'https://om.test/era5/2023': () => new Response('', { status: 503 }) }, `${days[1]}T03:07:00Z`);
     expect(changed(kv, before)).toEqual(['clim1']);
-    expect(kv.snapshot('clim1')!.entries.map((e) => e.retrievedAt)).toEqual([`${days[0]}T03:35:00Z`]);
-    expect(kv.snapshot('clim1')!.failures).toEqual([{ key: 'om-clim-era5-2023', reason: 'HTTP 503', at: `${days[1]}T03:35:00Z` }]);
+    expect(kv.snapshot('clim1')!.entries.map((e) => e.retrievedAt)).toEqual([`${days[0]}T03:07:00Z`]);
+    expect(kv.snapshot('clim1')!.failures).toEqual([{ key: 'om-clim-era5-2023', reason: 'HTTP 503', at: `${days[1]}T03:07:00Z` }]);
   });
 
   it('keeps metadata within 1024 bytes and accumulates the day cost', async () => {
@@ -419,6 +424,158 @@ describe('runScheduled', () => {
     expect(isFramed(kv.bytes('snap:space')!)).toBe(true);
     expect(storedBody(kv, 'space', 'swpc-kp-forecast')).toMatchObject({ retrievedAt: '2026-11-30T04:50:00Z', body: new TextEncoder().encode(legacy.entries[0]!.body) });
     expect(find(kv.snapshot('space')!, 'gfz-kp-ensemble')).toMatchObject({ retrievedAt: '2026-11-30T05:00:00Z', body: '{"key":"gfz-kp-ensemble"}' });
+  });
+});
+
+describe('point shards', () => {
+  /** A synthetic catalog of n points (never the real one): shards are cut from this order. */
+  const catalog = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `on-${String(i + 1).padStart(4, '0')}`, lat: (4400 + i) / 100, lon: (-8000 + i) / 100 }));
+  /** The same catalog with shard 2's points moved 0.5° north (a rebuilt catalog). */
+  const moved = (n: number) => catalog(n).map((p, i) => (i >= 31 ? { ...p, lat: p.lat + 0.5 } : p));
+  const runSharded = async (kv: FakeKv, n: number, routes: Record<string, Route>, iso: string, points = catalog(n)) => {
+    const d = makeDeps(routes, at(iso));
+    d.deps.points = points;
+    d.deps.sections = sectionIdsFor(n);
+    await runScheduled(kv, d.deps, at(iso));
+    return d;
+  };
+
+  it('derives shard ids from the catalog size, keeping the shard-1 ids from before sharding', () => {
+    expect(sectionIdsFor(31)).toEqual(['space', 'sky', 'ens', 'clim1', 'clim2', 'clim3']);
+    expect(sectionIdsFor(62)).toEqual(['space', 'sky', 'sky2', 'ens', 'ens2', 'clim1', 'clim1b', 'clim2', 'clim2b', 'clim3', 'clim3b']);
+    expect(sectionIdsFor(63)).toHaveLength(16);
+    expect(() => sectionIdsFor(94)).toThrow(/3/);
+    const pts = catalog(62);
+    const lats = (s: SectionId) => new URLSearchParams(sectionRequests(s, '2026-11-30T05:00:00Z', pts).find((r) => r.form)!.form!).get('latitude')!.split(',').map(Number);
+    expect(lats('sky')).toEqual(pts.slice(0, 31).map((p) => p.lat));
+    expect(lats('ens2')).toEqual(pts.slice(31).map((p) => p.lat));
+    expect(lats('clim3b')).toEqual(pts.slice(31).map((p) => p.lat));
+    expect(() => sectionRequests('sky3', '2026-11-30T05:00:00Z', pts)).toThrow(/1–100 locations/);
+  });
+
+  it('per minute: no cron minute schedules more than OM_MINUTE_MAX, even with a bootstrap; per day: under OM_DAILY_BUDGET at 62 and 93 sites', () => {
+    const ref = '2026-11-30T00:00:00Z';
+    const daily: number[] = [];
+    for (const n of [62, 93]) {
+      const pts = catalog(n);
+      const active = sectionIdsFor(n);
+      const costOf = (s: SectionId) => sectionRequests(s, ref, pts).reduce((sum, r) => sum + r.estimatedCost, 0);
+      const worstBootstrap = Math.max(...active.map(costOf));
+      let day = 0;
+      for (let t = Date.parse(ref); t < Date.parse(ref) + 86_400_000; t += 60_000) {
+        const d = new Date(t);
+        const due = sectionsDue(d, new Set(active), active).scheduled;
+        const minute = due.reduce((sum, s) => sum + costOf(s), 0) + (d.getUTCMinutes() % 10 === 0 ? worstBootstrap : 0);
+        expect(minute, d.toISOString()).toBeLessThanOrEqual(OM_MINUTE_MAX);
+        // ens downloads only when a new ECMWF run is published, about 4 times a day: count 4 of its 24 runs.
+        day += due.reduce((sum, s) => sum + costOf(s) * (sectionInfo(s).kind === 'ens' ? 4 / 24 : 1), 0);
+      }
+      expect(worstBootstrap).toBeCloseTo(OM_COST_PER_POINT.ensemble * 31, 5); // ≈ 158.1, the largest single run
+      daily.push(Math.round(day * 10) / 10);
+    }
+    expect(daily).toEqual([2938.8, 4408.2]);
+    expect(Math.max(...daily)).toBeLessThan(OM_DAILY_BUDGET);
+  });
+
+  it('KV writes a day stay well under 1,000 at 62 and 93 sites (typical: one snapshot and one om:cost write per spending run)', () => {
+    const writes = (n: number) => {
+      const active = sectionIdsFor(n);
+      let total = 0;
+      for (let t = Date.parse('2026-11-30T00:00:00Z'); t < Date.parse('2026-12-01T00:00:00Z'); t += 60_000) {
+        for (const s of sectionsDue(new Date(t), new Set(active), active).scheduled) {
+          const runs = sectionInfo(s).kind === 'ens' ? 4 / 24 : 1; // an ens run with no new ECMWF run writes nothing
+          total += runs * (s === 'space' ? 1 : 2); // the snapshot, plus om:cost for an Open-Meteo run
+        }
+      }
+      return Math.round(total);
+    };
+    expect([writes(62), writes(93)]).toEqual([268, 330]);
+    // Worst case at 93 sites (every ens run fetches, every om:cost settle differs, a bootstrap failing all day):
+    // snapshots 144 + 27·3 + 24·3 = 297, om:cost 2 × 51·3 = 306, attempt keys ≤ 144 (one per space tick).
+    expect(297 + 306 + 144).toBeLessThan(1000);
+  });
+
+  it("refuses a minute's Open-Meteo batch over OM_MINUTE_MAX without calling it", async () => {
+    const kv = new FakeKv();
+    const d = makeDeps(allOk(), at('2026-11-30T05:05:00Z'));
+    d.deps.sectionRequests = (section) => fakeRequests(section).map((r) => (r.form ? { ...r, estimatedCost: OM_MINUTE_MAX + 1 } : r));
+    await runScheduled(kv, d.deps, at('2026-11-30T05:05:00Z'));
+    expect(d.calls.map((c) => c.url)).toEqual(['https://om.test/meta/gfs']);
+    expect(kv.snapshot('sky')!.failures.map((f) => [f.key, f.reason])).toEqual([['om-forecast', 'minute limit']]);
+  });
+
+  it('each shard runs in its own minute, fetches and writes only its own section, and reads only its own head', async () => {
+    const kv = new FakeKv();
+    for (const [m, s, url] of [['05', 'sky', 'https://om.test/forecast'], ['15', 'sky2', 'https://om.test/forecast/2'], ['35', 'ens2', `${ENS_URL}/2`]] as const) {
+      kv.ops.getMeta = 0;
+      const before = new Map(ALL_SECTION_IDS.map((x) => [x, kv.bytes(`snap:${x}`)]));
+      const d = await runSharded(kv, 62, allOk(100), `2026-11-30T06:${m}:00Z`);
+      expect(d.calls.map((c) => c.url), s).toContain(url);
+      expect(ALL_SECTION_IDS.filter((x) => !sameBytes(before.get(x)!, kv.bytes(`snap:${x}`))), s).toEqual([s]);
+      expect(kv.ops.getMeta, s).toBe(1);
+    }
+    kv.ops.getMeta = kv.ops.get = 0;
+    const idle = await runSharded(kv, 62, allOk(), '2026-11-30T06:45:00Z'); // sky3: no third shard at 62 sites
+    expect([idle.calls, kv.ops.getMeta, kv.ops.get]).toEqual([[], 0, 0]);
+  });
+
+  it("refetches a shard whose points changed at its next slot (ens without the same-run skip); unchanged points skip as before", async () => {
+    const kv = new FakeKv();
+    await runSharded(kv, 62, allOk(100), '2026-11-30T05:35:00Z'); // ens2: run 100 for the old points
+    expect(meta(kv, 'ens2').p).toBe(sitesHash(catalog(62).slice(31)));
+    const same = await runSharded(kv, 62, allOk(100), '2026-11-30T06:35:00Z');
+    expect(same.calls.map((c) => c.url)).toEqual([`${ENS_META_URL}/2`]); // same run, same points: skipped
+    const changedPts = await runSharded(kv, 62, allOk(100), '2026-11-30T07:35:00Z', moved(62));
+    expect(changedPts.calls.map((c) => c.url)).toEqual([`${ENS_META_URL}/2`, `${ENS_URL}/2`]); // same run, new points: fetched
+    expect(meta(kv, 'ens2')).toMatchObject({ r: 100, p: sitesHash(moved(62).slice(31)) });
+    expect(find(kv.snapshot('ens2')!, ENSEMBLE_KEY)!.retrievedAt).toBe('2026-11-30T07:35:00Z');
+    // Points change again and the download fails: nothing for the old points is kept, and no meta without its data.
+    const again = moved(62).map((p, i) => (i >= 31 ? { ...p, lon: p.lon + 0.5 } : p));
+    kv.streamsRead.length = 0;
+    await runSharded(kv, 62, { ...allOk(100), [`${ENS_URL}/2`]: () => new Response('', { status: 503 }) }, '2026-11-30T08:35:00Z', again);
+    expect(kv.snapshot('ens2')!.entries).toEqual([]);
+    expect(kv.streamsRead).toEqual([]); // the old value is never read back
+    // Shard 1's points did not change: its sections are untouched by all of this.
+    expect(kv.data.has('snap:ens')).toBe(false);
+  });
+
+  it('a daily clim shard whose points changed is fetched again from the next space ticks, not a day later', async () => {
+    const kv = new FakeKv();
+    const ticks = (from: number, k: number) => Array.from({ length: k }, (_, i) => new Date(Date.parse('2026-11-30T05:00:00Z') + (from + i) * 600_000).toISOString().replace('.000Z', 'Z'));
+    for (const t of ticks(0, 11)) await runSharded(kv, 62, allOk(), t); // every section bootstrapped, one per space tick
+    expect(sectionIdsFor(62).filter((s) => !kv.data.has(`snap:${s}`))).toEqual([]);
+    const rewritten = async (iso: string, points: { id: string; lat: number; lon: number }[]) => {
+      const before = new Map(sectionIdsFor(62).map((x) => [x, kv.bytes(`snap:${x}`)]));
+      await runSharded(kv, 62, allOk(), iso, points);
+      return sectionIdsFor(62).filter((x) => x !== 'space' && !sameBytes(before.get(x)!, kv.bytes(`snap:${x}`)));
+    };
+    expect(await rewritten(ticks(11, 1)[0]!, catalog(62))).toEqual([]); // unchanged: nothing to bootstrap
+    for (const k of [...kv.data.keys()].filter((x) => x.startsWith('attempt:'))) kv.data.delete(k); // their 1-h TTLs have run out
+    const out: SectionId[][] = [];
+    for (const t of ticks(12, 6)) out.push(await rewritten(t, moved(62)));
+    expect(out).toEqual([['sky2'], ['ens2'], ['clim1b'], ['clim2b'], ['clim3b'], []]); // only shard 2, one per tick
+    expect(meta(kv, 'clim1b').p).toBe(sitesHash(moved(62).slice(31)));
+    expect(meta(kv, 'clim1').p).toBe(sitesHash(catalog(62).slice(0, 31)));
+  });
+
+  it('keeps the "only a new ECMWF run" rule and its run metadata per ens shard', async () => {
+    const kv = new FakeKv();
+    await runSharded(kv, 62, allOk(100), '2026-11-30T05:25:00Z'); // ens: run 100
+    await runSharded(kv, 62, allOk(100), '2026-11-30T05:35:00Z'); // ens2: run 100
+    const ensBefore = kv.bytes('snap:ens');
+    // Run 200 is published; ens2's download of it fails, so ens2 keeps run 100's meta paired with run 100's ensemble.
+    const down = await runSharded(kv, 62, { ...allOk(200), [`${ENS_URL}/2`]: () => new Response('', { status: 503 }) }, '2026-11-30T06:35:00Z');
+    expect(down.calls.map((c) => c.url)).toEqual([`${ENS_META_URL}/2`, `${ENS_URL}/2`]);
+    expect(find(kv.snapshot('ens2')!, ENSEMBLE_META_KEY)!.body).toBe(META_BODY(100));
+    expect(meta(kv, 'ens2').r).toBe(100);
+    expect(sameBytes(kv.bytes('snap:ens'), ensBefore)).toBe(true);
+    // ens (shard 1) decides from its own stored run only: it downloads run 200 although ens2 has not got it.
+    const one = await runSharded(kv, 62, allOk(200), '2026-11-30T07:25:00Z');
+    expect(one.calls.map((c) => c.url)).toEqual([ENS_META_URL, ENS_URL]);
+    expect(meta(kv, 'ens').r).toBe(200);
+    // With its own run already stored, a shard downloads nothing.
+    const same = await runSharded(kv, 62, allOk(200), '2026-11-30T08:25:00Z');
+    expect(same.calls.map((c) => c.url)).toEqual([ENS_META_URL]);
   });
 });
 

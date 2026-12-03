@@ -3,7 +3,7 @@
 import { GFZ, OPEN_METEO, SKY_VARS, SWPC, omForm } from '../../providers/src/index.ts';
 import { SKY_CLIM, SLOTS } from './config.ts';
 import { HOUR, SLOT_MS, analogShiftMs, isoZ, makeGrid } from './grid.ts';
-import { CLIM_SECTIONS, type RequestSpec, type SectionId } from './snapshot.ts';
+import { sectionInfo, shardPoints, type RequestSpec, type SectionId } from './snapshot.ts';
 
 export interface Point {
   id: string;
@@ -36,13 +36,15 @@ export function climYears(nowIso: string): number[] {
   return Array.from({ length: SKY_CLIM.yearsBack }, (_, i) => year - SKY_CLIM.yearsBack + i);
 }
 
-/** The requests one fetch run of `section` makes. Only keys the builder reads. */
-export function sectionRequests(section: SectionId, nowIso: string, points: readonly Point[]): RequestSpec[] {
+/** The requests one fetch run of `section` makes, for its shard of `points` (the whole catalog, in order). Only keys the builder reads. */
+export function sectionRequests(section: SectionId, nowIso: string, allPoints: readonly Point[]): RequestSpec[] {
   const now = Date.parse(nowIso);
   if (Number.isNaN(now)) throw new Error(`sectionRequests: bad time ${nowIso}`);
-  if (section !== 'space' && (points.length === 0 || points.length > 100)) throw new Error('Open-Meteo batches must hold 1–100 locations');
+  const { kind, shard, year } = sectionInfo(section);
+  const points = shardPoints(allPoints, shard);
+  if (kind !== 'space' && (points.length === 0 || points.length > 100)) throw new Error(`${section}: Open-Meteo batches must hold 1–100 locations`);
   const get = (key: string, url: string): RequestSpec => ({ key, url, estimatedCost: 0 });
-  switch (section) {
+  switch (kind) {
     case 'space':
       return [
         get('swpc-kp-forecast', SWPC.kpForecast),
@@ -67,9 +69,9 @@ export function sectionRequests(section: SectionId, nowIso: string, points: read
           form: omForm(points, { hourly: 'cloud_cover', models: 'ecmwf_ifs025', forecast_days: '3' }),
         },
       ];
-    default: {
-      // clim1–clim3: one ERA5 year each, oldest first.
-      const r = climRequests(nowIso, points)[CLIM_SECTIONS.indexOf(section)];
+    case 'clim': {
+      // One ERA5 year each, oldest first.
+      const r = climRequests(nowIso, points)[year];
       if (!r) throw new Error(`sectionRequests: no ERA5 year for ${section}`);
       return [r];
     }

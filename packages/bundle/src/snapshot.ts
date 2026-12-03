@@ -11,13 +11,61 @@ import type { RawResponse } from '@aurora/providers';
 
 /**
  * Each section is refreshed on its own, so no cron run reads back or rewrites data it did not fetch.
- * space: SWPC + GFZ (every 10 min).  sky: Open-Meteo GEM/GFS forecast + its run metadata (hourly).
- * ens: the ECMWF ensemble + its run metadata (only when a new run is published).  clim1–clim3: ERA5 sky
- * climatology, one year each, oldest first (daily).
+ * space: SWPC + GFZ (every 10 min). Every Open-Meteo section is split into point shards of at most SHARD_SIZE
+ * forecast sites, in catalog order, one shard per section (Workers Free CPU grows with the bytes a run moves;
+ * 31 points is the size whose CPU was measured):
+ *   sky, sky2, sky3: GEM/GFS forecast + its run metadata (hourly);
+ *   ens, ens2, ens3: the ECMWF ensemble + its run metadata (only when a new run is published);
+ *   clim1, clim1b, clim1c … clim3c: ERA5 sky climatology, one year each (1 = oldest), daily.
+ * Shard 1 keeps the ids from before sharding, so values already stored stay valid.
  */
-export type SectionId = 'space' | 'sky' | 'ens' | 'clim1' | 'clim2' | 'clim3';
-export const SECTION_IDS: readonly SectionId[] = ['space', 'sky', 'ens', 'clim1', 'clim2', 'clim3'];
-export const CLIM_SECTIONS = ['clim1', 'clim2', 'clim3'] as const satisfies readonly SectionId[];
+export type SectionId = 'space' | 'sky' | 'sky2' | 'sky3' | 'ens' | 'ens2' | 'ens3' | `clim${1 | 2 | 3}${'' | 'b' | 'c'}`;
+export const SHARD_SIZE = 31;
+/** The cron schedule has a slot for this many shards (93 sites); a larger catalog is refused, not silently cut. */
+export const MAX_SHARDS = 3;
+const CLIM_SUFFIX = ['', 'b', 'c'] as const;
+const CLIM_YEARS = 3;
+
+export interface SectionInfo {
+  kind: 'space' | 'sky' | 'ens' | 'clim';
+  /** 0-based point shard (0 for space). */
+  shard: number;
+  /** clim: 0-based ERA5 year, oldest first; 0 otherwise. */
+  year: number;
+}
+
+/** Shards a catalog of `sites` forecast sites needs. Throws past MAX_SHARDS. */
+export function shardCount(sites: number): number {
+  const n = Math.max(1, Math.ceil(sites / SHARD_SIZE));
+  if (n > MAX_SHARDS) throw new Error(`${sites} forecast sites need ${n} point shards; the schedule has ${MAX_SHARDS}`);
+  return n;
+}
+
+/** The sections a catalog of `sites` forecast sites uses: space, then sky, ens and clim shards. */
+export function sectionIdsFor(sites: number): SectionId[] {
+  const k = Array.from({ length: shardCount(sites) }, (_, i) => i);
+  const nth = (base: string, i: number) => (i === 0 ? base : `${base}${i + 1}`);
+  return [
+    'space',
+    ...k.map((i) => nth('sky', i)), ...k.map((i) => nth('ens', i)),
+    ...Array.from({ length: CLIM_YEARS }, (_, y) => k.map((i) => `clim${y + 1}${CLIM_SUFFIX[i]}`)).flat(),
+  ] as SectionId[];
+}
+
+/** Every section id any catalog can use. */
+export const ALL_SECTION_IDS: readonly SectionId[] = sectionIdsFor(SHARD_SIZE * MAX_SHARDS);
+
+export function sectionInfo(id: SectionId): SectionInfo {
+  if (id === 'space') return { kind: 'space', shard: 0, year: 0 };
+  const m = /^(sky|ens)([23]?)$/.exec(id);
+  if (m) return { kind: m[1] as 'sky' | 'ens', shard: m[2] ? Number(m[2]) - 1 : 0, year: 0 };
+  const c = /^clim([123])([bc]?)$/.exec(id);
+  if (!c) throw new Error(`unknown section ${id}`);
+  return { kind: 'clim', shard: CLIM_SUFFIX.indexOf(c[2] as (typeof CLIM_SUFFIX)[number]), year: Number(c[1]) - 1 };
+}
+
+/** The points of 0-based `shard`: catalog order, SHARD_SIZE per shard. */
+export const shardPoints = <T>(points: readonly T[], shard: number): T[] => points.slice(shard * SHARD_SIZE, (shard + 1) * SHARD_SIZE);
 
 /** One provider response, verbatim. `key` is the same stable name RawStore uses ("om-forecast", …). */
 export interface SnapshotEntry extends RawResponse {
@@ -58,7 +106,8 @@ export interface Snapshot {
 export interface ServiceStatus {
   schema: 1;
   now: string;
-  sections: Record<SectionId, { fetchedAt: string | null; entries: { key: string; retrievedAt: string; status: number }[]; failures: FetchFailure[] } | null>;
+  /** The sections this server's catalog uses. */
+  sections: Partial<Record<SectionId, { fetchedAt: string | null; entries: { key: string; retrievedAt: string; status: number }[]; failures: FetchFailure[] } | null>>;
   routing: 'ors' | 'unavailable';
   openMeteoCostToday: number;
 }

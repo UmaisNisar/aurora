@@ -12,9 +12,12 @@
   },
   "triggers": {
     // One section per invocation (Workers Free: 10 ms CPU each); dispatched by time in src/scheduled.ts (CRONS).
-    // space every 10 min; sky hourly at :05 and ens at :25; clim1/clim2/clim3 at 03:35/04:35/05:35 UTC (one ERA5 year each).
-    // Uses 3 of the account's 5 cron triggers.
-    "crons": ["*/10 * * * *", "5,25 * * * *", "35 3,4,5 * * *"]
+    // Open-Meteo sections are point shards of ≤ 31 forecast sites (packages/bundle/src/snapshot.ts), with slots for 3:
+    // space every 10 min; sky/sky2/sky3 hourly at :05/:15/:45; ens/ens2/ens3 at :25/:35/:55 (downloads only a new
+    // ECMWF run); ERA5 year 1/2/3 at 03/04/05 UTC, shard 1/2/3 at :07/:17/:27 (clim1, clim1b, clim1c …).
+    // A slot whose shard the catalog does not use reads and writes nothing. At most one Open-Meteo section a minute
+    // (≤ ~158 weighted calls, the limit is 600). Uses 3 of the account's 5 cron triggers.
+    "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "7,17,27 3,4,5 * * *"]
   },
   "kv_namespaces": [
     {

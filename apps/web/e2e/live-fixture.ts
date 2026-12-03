@@ -3,10 +3,22 @@
 // the network or the git-ignored data/live folder.
 import { readFileSync } from 'node:fs';
 import { encodeSnapshot } from '../../../packages/bundle/src/snapshot-codec.ts';
-import type { SectionId } from '../../../packages/bundle/src/snapshot.ts';
+import { sectionIdsFor, type SectionId } from '../../../packages/bundle/src/snapshot.ts';
+import type { SiteCatalog } from '../../../packages/bundle/src/build.ts';
 
 type Section = SectionId;
 const CAPTURE = new URL('../../../data/raw/recorded-20261130T0300Z/', import.meta.url);
+/**
+ * The catalog the capture was made for: the frozen 31 seed sites. Tests serve it as sites.json instead of the live
+ * catalog (data/sites/forecast-sites.json), whose points the capture does not cover.
+ */
+export function captureCatalog(): SiteCatalog {
+  const seed = JSON.parse(readFileSync(new URL('../../../data/sites/seed-sites.json', import.meta.url), 'utf8')) as Pick<SiteCatalog, 'generatedAt' | 'sites'>;
+  return { generatedAt: seed.generatedAt, osm: null, sites: seed.sites };
+}
+/** The sections of that catalog: one point shard, the six ids from before sharding. */
+export const CAPTURE_SECTIONS = sectionIdsFor(31);
+
 /** Newest retrievedAt in the capture (om-clim-era5-2025). */
 export const CAPTURE_NEWEST = '2026-11-30T03:01:26Z';
 

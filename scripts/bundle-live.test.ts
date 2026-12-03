@@ -1,15 +1,16 @@
 // Live builds from snapshots made of the recorded capture (no network): same scenarios as the recorded
 // bundle, honest handling of missing, failed and stale inputs, and one request list shared with capture.ts.
-import { readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  SECTION_IDS, buildLive, buildRecorded as buildRecordedFrom, climRequests, encodeKpHistory, mlatDateFor, pointsFor, sectionRequests, toSnapshotEntry, type KpHistoryFile, type SectionId, type SiteCatalog, type Snapshot,
+  buildLive, sectionIdsFor, sectionInfo, buildRecorded as buildRecordedFrom, climRequests, encodeKpHistory, mlatDateFor, pointsFor, sectionRequests, toSnapshotEntry, type KpHistoryFile, type SectionId, type SiteCatalog, type Snapshot,
 } from '../packages/bundle/src/index.ts';
 import { judgeProvenance } from '../packages/core/src/freshness/index.ts';
 import type { Bundle } from '../packages/core/src/types/index.ts';
 import { buildRecorded, compactKpHistory } from './build-bundle.ts';
-import { RAW, loadCatalog, loadKpHistory } from './lib/inputs.ts';
+import { RAW, ROOT, loadCatalog, loadKpHistory, loadLiveCatalog } from './lib/inputs.ts';
 import { RawStore } from './lib/raw-store.ts';
 
 const dir = readdirSync(RAW).filter((d) => d.startsWith('recorded-')).sort().at(-1)!;
@@ -18,7 +19,7 @@ const ref = store.entries.map((e) => e.retrievedAt).sort().at(-1)!;
 const catalog = loadCatalog();
 const kpFile = compactKpHistory(loadKpHistory());
 const seedId = `recorded-${dir}`; // the recorded bundle's climatology seed
-const SECTIONS = SECTION_IDS;
+const SECTIONS = sectionIdsFor(catalog.sites.length);
 const NO_CLIM: SectionId[] = ['space', 'sky', 'ens'];
 
 /** The recorded capture as the section snapshots the server would have stored. */
@@ -239,3 +240,117 @@ describe('activity climatology from the compact kp-history.json', () => {
     expect(at('2026-11-30T22:05:00Z')).toEqual(at('2026-11-30T22:55:00Z'));
   });
 });
+
+describe('point shards (a synthetic 62-site catalog)', () => {
+  // Sites 32–62 are the seed sites moved 0.01° north with new ids. Their shard serves the captured bodies (matched by
+  // order) with a request body naming their own points, as the Worker would store them.
+  // Like the pipeline's own sites: flagged `pipeline`, access labelled by rule and never checked by hand.
+  const extra = catalog.sites.map((s, i) => ({
+    ...s, id: `on-${1001 + i}`, lat: Math.round((s.lat + 0.01) * 1e5) / 1e5, flags: ['pipeline'],
+    access: { ...s.access, status: 'public-parking-hours-unknown' as const, note: 'Public parking, hours unknown', sourceUrl: null, checkedAt: null },
+  }));
+  const cat62: SiteCatalog = { ...catalog, siteSetVersion: 'test-62', sites: [...catalog.sites, ...extra] };
+  const pts62 = pointsFor(cat62.sites);
+  const OLD = '2026-11-28T03:00:00Z';
+  const sharded = (o: { drop?: SectionId[]; old?: SectionId[]; swap?: SectionId[] } = {}): Snapshot[] =>
+    sectionIdsFor(62).filter((s) => !o.drop?.includes(s)).map((section) => ({
+      schema: 1, section, fetchedAt: ref, failures: [],
+      entries: sectionRequests(section, ref, pts62).map((r) => {
+        const e = toSnapshotEntry(r.key, store.load(r.key)!);
+        const body = new URLSearchParams(e.requestBody ?? '');
+        // swap: the batch names shard 1's points, as if another shard's data were served under this id
+        const form = o.swap?.includes(section) ? sectionRequests('sky', ref, pts62).find((x) => x.form)!.form! : r.form;
+        if (form) for (const k of ['latitude', 'longitude']) body.set(k, form[k]!);
+        return { ...e, requestBody: r.form ? body.toString() : e.requestBody, ...(o.old?.includes(section) ? { retrievedAt: OLD } : {}) };
+      }),
+    }));
+  const build = (snaps: Snapshot[]) => live(snaps, { catalog: cat62 });
+  const site = (b: Bundle, id: string) => b.sites.find((s) => s.id === id)!;
+  const pids = (b: Bundle, id: string) => [...new Set(site(b, id).sky.scenarios.map((x) => x.provenanceId))].sort();
+  let full: Bundle;
+  beforeAll(() => { full = build(sharded()); }, 60_000);
+
+  it('builds every site from its own shard, with per-shard provenance', () => {
+    expect(full.sites).toHaveLength(62);
+    expect(pids(full, 'on-0001')).toEqual(['clim-sky', 'om-ens', 'om-gem', 'om-gfs']);
+    expect(pids(full, 'on-1001')).toEqual(['clim-sky-2', 'om-ens-2', 'om-gem-2', 'om-gfs-2']);
+    // Same captured bodies by position: the twin sites get the same values, under their own shard's provenance.
+    const vals = (id: string) => site(full, id).sky.scenarios.map((x) => [x.id, x.total]);
+    expect(vals('on-1001')).toEqual(vals('on-0001'));
+  });
+
+  it('a missing shard leaves only its own sites without that input, disclosed, never filled from another shard', () => {
+    const b = build(sharded({ drop: ['sky2'] }));
+    expect(b.disclosure).toContain('Cloud forecasts (Open-Meteo), part 2: no snapshot from the server.');
+    expect(b.disclosure).toContain('Missing: GEM/GFS cloud forecast for forecast sites 32–62 (not fetched).');
+    for (const s of b.sites) {
+      const det = s.sky.scenarios.filter((x) => x.kind === 'deterministic').length;
+      expect(`${s.id}:${det}`).toBe(`${s.id}:${s.id.startsWith('on-1') ? 0 : 2}`);
+    }
+    expect(b.sites.slice(0, 31)).toEqual(full.sites.slice(0, 31));
+    expect(prov(b, 'om-gem-2')).toBeUndefined();
+  });
+
+  it("a stale shard ages only its own sites; a batch for another shard's points is refused", () => {
+    const b = build(sharded({ old: ['sky2'] }));
+    const now = Date.parse(ref);
+    expect(judgeProvenance(prov(b, 'om-gem-2')!, 'cloud', now).status).toBe('stale');
+    expect(judgeProvenance(prov(b, 'om-gem')!, 'cloud', now).status).not.toBe('stale');
+    expect(pids(b, 'on-1001')).toContain('om-gem-2');
+    expect(pids(b, 'on-0001')).not.toContain('om-gem-2');
+    const swapped = build(sharded({ swap: ['ens2'] }));
+    expect(swapped.disclosure).toContain('Missing: ECMWF ensemble cloud for forecast sites 32–62 (requested for a different site list than this app has).');
+    expect(site(swapped, 'on-1001').sky.scenarios.some((x) => x.kind === 'ensemble')).toBe(false);
+    expect(site(swapped, 'on-0001').sky.scenarios.some((x) => x.kind === 'ensemble')).toBe(true);
+  });
+
+  it("cites the live catalog's own sources and never claims every site was hand-picked; the seed catalog keeps its record", () => {
+    const sources = [
+      { name: 'osm', title: 'OpenStreetMap, Geofabrik Ontario extract', url: 'https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf', retrievedAt: '2026-12-03T04:54:41Z', licence: 'ODbL 1.0', dataTimestamp: '2026-12-01T20:58:13Z' },
+      { name: 'cpcad', title: 'CPCAD 2025', url: 'https://example.test/cpcad.zip', retrievedAt: '2026-12-03T04:29:15Z', licence: 'Open Government Licence - Canada' },
+    ];
+    const b = build([...sharded()].filter((x) => x.section === 'space')).provenance; // sites need no weather
+    const withSources = live(sharded().filter((x) => x.section === 'space'), { catalog: { ...cat62, sources } }).provenance;
+    const osm = withSources.find((p) => p.id === 'osm-sites')!;
+    expect(osm).toMatchObject({ provider: 'OpenStreetMap', url: sources[0]!.url, retrievedAt: '2026-12-03T04:54:41Z', issuedAt: '2026-12-01T20:58:13Z', licence: 'ODbL 1.0' });
+    expect(osm.product).toContain('Geofabrik');
+    expect(osm.note).toContain('31 of the 62 sites are the hand-picked seed list');
+    expect(osm.note).toContain('The other 31 were selected by the destination pipeline and labelled by rules from OpenStreetMap tags');
+    expect(withSources.find((p) => p.id === 'sites-cpcad')).toMatchObject({ provider: 'CPCAD 2025', licence: 'Open Government Licence - Canada', component: 'site' });
+    expect(withSources.filter((p) => p.component === 'site').some((p) => /Hand-picked|Overpass/.test(`${p.product} ${p.note ?? ''}`))).toBe(false);
+    // No sources (the frozen seed catalog of recorded and replay bundles): exactly the record from before.
+    for (const pv of [b, recorded.provenance]) {
+      expect(pv.find((p) => p.id === 'osm-sites')).toMatchObject({ product: 'Overpass API (seed sites)', note: expect.stringMatching(/^Hand-picked mapped stopping places/) });
+    }
+  });
+
+  it('ignores sections the catalog does not use', () => {
+    const extraShard = sharded().filter((s) => sectionInfo(s.section).shard === 1).map((s) => ({ ...s, section: s.section === 'sky2' ? 'sky3' as const : s.section }));
+    const b = live([...snapshots(), ...extraShard.filter((s) => s.section === 'sky3')]);
+    expect(b.disclosure.join('\n')).not.toMatch(/part 3/);
+    expect(b.sites).toEqual(fromSnapshots.sites);
+  });
+});
+
+describe('the live catalog (data/sites/forecast-sites.json)', () => {
+  const file = (body: unknown) => {
+    const f = join(mkdtempSync(join(tmpdir(), 'catalog-')), 'forecast-sites.json');
+    writeFileSync(f, JSON.stringify(body));
+    return f;
+  };
+  const seed = JSON.parse(readFileSync(join(ROOT, 'data/sites/seed-sites.json'), 'utf8')) as { generatedAt: string; sites: SiteCatalog['sites'] };
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...seed.sites[i % seed.sites.length]!, id: `on-${String(2001 + i)}` }));
+  const osm = { name: 'osm', title: 'OSM extract', url: 'https://example.test/x.pbf', retrievedAt: '2026-12-03T04:54:41Z', licence: 'ODbL 1.0', dataTimestamp: '2026-12-01T20:58:13Z' };
+  const top = { schema: 1, siteSetVersion: 'v-test', generatedAt: seed.generatedAt, sources: [osm], licence: 'ODbL 1.0' };
+
+  it('is read with its version, and refused when it is invalid or larger than the scheduled shards', () => {
+    expect(loadLiveCatalog(file({ ...top, sites: many(93) }))).toMatchObject({ siteSetVersion: 'v-test', osm: null, sources: [osm], sites: { length: 93 } });
+    expect(() => loadLiveCatalog(file({ ...top, sources: [], sites: many(2) }))).toThrow(/must include the OpenStreetMap extract/);
+    expect(() => loadLiveCatalog(file({ ...top, sources: [{ ...osm, retrievedAt: '2026-12-03T04:54:41.123Z' }], sites: many(2) }))).toThrow(/ISO retrievedAt/);
+    expect(() => loadLiveCatalog(file({ ...top, sites: many(94) }))).toThrow(/94 forecast sites need 4 point shards/);
+    expect(() => loadLiveCatalog(file({ ...top, sites: [...many(2), many(1)[0]] }))).toThrow(/duplicate site ids/);
+    expect(() => loadLiveCatalog(file({ ...top, siteSetVersion: undefined, sites: many(2) }))).toThrow(/siteSetVersion/);
+    expect(() => loadLiveCatalog(file({ ...top, sites: [{ ...many(1)[0], lat: 12 }] }))).toThrow(/site 0 is invalid/);
+  });
+});
+

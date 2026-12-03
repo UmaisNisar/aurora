@@ -1,22 +1,29 @@
 // The forecast log end to end on the recorded capture served as /v1/snapshot bodies (no network).
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SECTION_IDS, buildLive, encodeSnapshot, pointsFor, sectionRequests, toRawSnapshot, toSnapshotEntry, type SectionId, type Snapshot } from '../../packages/bundle/src/index.ts';
+import { buildLive, sectionIdsFor, encodeSnapshot, pointsFor, sectionRequests, toRawSnapshot, toSnapshotEntry, type SectionId, type Snapshot } from '../../packages/bundle/src/index.ts';
 import { evaluateSite } from '../../packages/core/src/index.ts';
 import { RAW, ROOT, loadCatalog } from '../lib/inputs.ts';
 import { RawStore } from '../lib/raw-store.ts';
 import { duePairs } from './due.mjs';
-import { AT_SITE, siteOnlyPrefs } from './record.ts';
+import { AT_SITE, siteOnlyPrefs, toRecord } from './record.ts';
 import { appendLines, runFile, runLog } from './forecast-log.ts';
 
 const store = new RawStore(join(RAW, 'recorded-20261130T0300Z'));
 const ref = store.entries.map((e) => e.retrievedAt).sort().at(-1)!;
 const catalog = loadCatalog();
+/**
+ * The phone's inputs for this capture: the seed catalog it was made for (as sites.json, never the live catalog,
+ * whose points it does not cover) and the real kp-history.json.
+ */
+const BUNDLES = mkdtempSync(join(tmpdir(), 'forecast-log-bundles-'));
+writeFileSync(join(BUNDLES, 'sites.json'), JSON.stringify({ ...catalog, siteSetVersion: 'test-seed-31' }));
+copyFileSync(join(ROOT, 'data/bundles/kp-history.json'), join(BUNDLES, 'kp-history.json'));
 const DUE_AT = new Date('2026-11-30T02:00:00Z'); // W2 at 3 h, W1 at 24 h and 48 h
 const NOW = new Date(ref);
-const KEYS = ['schema', 'loggedAt', 'referenceNow', 'bundleIssuedAt', 'methodVersion', 'policyVersion', 'siteId', 'windowId', 'windowStart', 'windowEnd',
+const KEYS = ['schema', 'loggedAt', 'siteSetVersion', 'referenceNow', 'bundleIssuedAt', 'methodVersion', 'policyVersion', 'siteId', 'windowId', 'windowStart', 'windowEnd',
   'leadTargetH', 'leadActualMin', 'state', 'uncappedState', 'p', 'pLow', 'pHigh', 'pEval', 'evmMinutes', 'confidence', 'caps', 'flags', 'regime', 'window',
   'components', 'provenance', 'slots', 'fetchFailures'].sort();
 
@@ -24,7 +31,7 @@ const snapshot = (section: SectionId): Snapshot => ({
   schema: 1, section, fetchedAt: ref, failures: [],
   entries: sectionRequests(section, ref, pointsFor(catalog.sites)).map((r) => toSnapshotEntry(r.key, store.load(r.key)!)),
 });
-const bodies = new Map(SECTION_IDS.map((s) => [s, encodeSnapshot(toRawSnapshot(snapshot(s)))]));
+const bodies = new Map(sectionIdsFor(catalog.sites.length).map((s) => [s, encodeSnapshot(toRawSnapshot(snapshot(s)))]));
 
 /** A fake Worker. `over` replaces a section's answer: a status, 'throw' (network error), or raw bytes. */
 function worker(over: Partial<Record<SectionId, number | 'throw' | string>> = {}) {
@@ -57,7 +64,7 @@ describe('runLog', () => {
 
   it('writes one record per site and due pair, only the listed fields and no location', async () => {
     const out = tmp();
-    const r = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker().fetchFn, base: 'https://example.test/' });
+    const r = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker().fetchFn, base: 'https://example.test/', bundlesDir: BUNDLES });
     const pairs = duePairs(DUE_AT.getTime());
     expect(pairs).toHaveLength(3);
     expect(r).toEqual({ exitCode: 0, written: pairs.length * catalog.sites.length, file: runFile(out, ref) });
@@ -69,6 +76,7 @@ describe('runLog', () => {
     for (const rec of recs) {
       expect(Object.keys(rec).sort()).toEqual(KEYS);
       expect(rec.referenceNow).toBe(ref);
+      expect([rec.schema, rec.siteSetVersion]).toEqual([2, 'test-seed-31']);
       expect(rec.leadActualMin).toBe(Math.round((Date.parse(rec.windowStart as string) - NOW.getTime()) / 60_000));
       expect(rec.fetchFailures).toEqual([]);
       for (const p of rec.provenance as Record<string, unknown>[]) expect(Object.keys(p).sort()).toEqual(['id', 'issuedAt', 'origin', 'retrievedAt', 'status']);
@@ -83,7 +91,7 @@ describe('runLog', () => {
   }, 60_000);
 
   it('scores the standard window itself: the search starts at the window start, not 25 min later', () => {
-    const bundle = buildLive([...bodies.keys()].map(snapshot), JSON.parse(readFileSync(join(ROOT, 'data/bundles/sites.json'), 'utf8')), JSON.parse(readFileSync(join(ROOT, 'data/bundles/kp-history.json'), 'utf8')), ref);
+    const bundle = buildLive([...bodies.keys()].map(snapshot), catalog, JSON.parse(readFileSync(join(BUNDLES, 'kp-history.json'), 'utf8')), ref);
     const pair = duePairs(DUE_AT.getTime())[0]!;
     const ev = evaluateSite(bundle, bundle.sites[0]!, AT_SITE, siteOnlyPrefs(bundle.sites[0]!, pair), NOW);
     expect(Date.parse(ev.slots.find((s) => s.afterArrival)!.time)).toBe(Date.parse(pair.windowStart));
@@ -91,7 +99,7 @@ describe('runLog', () => {
 
   it('notes failed or unreadable sections and still logs what the engine says', async () => {
     const out = tmp();
-    const r = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker({ space: 503, ens: 'throw', clim1: 'not a snapshot', clim2: 404 }).fetchFn });
+    const r = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker({ space: 503, ens: 'throw', clim1: 'not a snapshot', clim2: 404 }).fetchFn, bundlesDir: BUNDLES });
     expect(r.exitCode).toBe(0);
     const recs = lines(r.file!);
     expect(recs).toHaveLength(r.written);
@@ -100,6 +108,10 @@ describe('runLog', () => {
     ]);
     // No activity data at all: the engine withholds a number rather than the log inventing one.
     expect(recs.every((x) => x.state === 'cant-tell' && x.p === null)).toBe(true);
+    // Darkness still comes from the engine's slots, not from kpReq (null throughout a Can't-tell record).
+    const w2 = recs.find((x) => x.windowId === 'W2')!.slots as { dark: boolean; kpReq: number | null }[];
+    expect(w2.length).toBeGreaterThan(0);
+    expect(w2.every((s) => s.dark && s.kpReq === null)).toBe(true);
   }, 60_000);
 
   it('writes one error line and fails when the bundle cannot be built', async () => {
@@ -108,18 +120,33 @@ describe('runLog', () => {
     expect(r.exitCode).toBe(1);
     const recs = lines(r.file!);
     expect(recs).toHaveLength(1);
-    expect(Object.keys(recs[0]!).sort()).toEqual(['error', 'loggedAt', 'schema']);
-    expect(recs[0]).toMatchObject({ schema: 1, loggedAt: '2026-11-30T03:05:00Z' });
+    expect(Object.keys(recs[0]!).sort()).toEqual(['error', 'loggedAt', 'schema', 'siteSetVersion']);
+    expect(recs[0]).toMatchObject({ schema: 2, loggedAt: '2026-11-30T03:05:00Z', siteSetVersion: null });
     expect(recs[0]!.error).toMatch(/sites\.json is missing/);
   });
+});
+
+describe('the per-slot dark flag', () => {
+  it("is the engine's darkness: false for a daytime slot, true for a night slot", () => {
+    const bundle = buildLive([...bodies.keys()].map(snapshot), catalog, JSON.parse(readFileSync(join(BUNDLES, 'kp-history.json'), 'utf8')), ref);
+    const site = bundle.sites[0]!;
+    // A wide window over Toronto's afternoon and evening of 30 Nov (sunset ≈ 21:40 UTC).
+    const pair = { windowId: 'W1', windowStart: '2026-11-30T15:00:00Z', windowEnd: '2026-12-01T03:00:00Z', leadH: 6 } as Parameters<typeof toRecord>[2];
+    const ev = evaluateSite(bundle, site, AT_SITE, siteOnlyPrefs(site, pair), NOW);
+    const slots = toRecord(ev, bundle, pair, { loggedAt: ref, referenceNow: ref, siteSetVersion: null, fetchFailures: [] }).slots;
+    const at = (t: string) => slots.find((s) => s.time === t)!;
+    expect(at('2026-11-30T18:00:00.000Z').dark).toBe(false); // 13:00 in Toronto
+    expect(at('2026-12-01T02:00:00.000Z').dark).toBe(true); // 21:00 in Toronto
+    for (const s of slots) expect(s.dark).toBe(ev.slots.find((x) => x.time === s.time)!.dark !== 'not-dark');
+  }, 60_000);
 });
 
 describe('one file per run', () => {
   it('a second run in the same second writes a new file and leaves the first byte-identical', async () => {
     const out = tmp();
-    const a = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker().fetchFn });
+    const a = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker().fetchFn, bundlesDir: BUNDLES });
     const first = readFileSync(a.file!);
-    const b = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker().fetchFn });
+    const b = await runLog({ out, now: NOW, dueAt: DUE_AT, fetchFn: worker().fetchFn, bundlesDir: BUNDLES });
     expect(b.file).not.toBe(a.file);
     expect(readFileSync(a.file!).equals(first)).toBe(true);
     expect(lines(b.file!)).toHaveLength(b.written);

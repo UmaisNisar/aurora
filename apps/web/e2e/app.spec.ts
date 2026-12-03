@@ -124,7 +124,7 @@ test('marker tap opens the briefing at Half; Full shows timeline, reasons, risks
   for (const h of ['Why this destination?', 'What could go wrong', 'At the site', 'Sources & freshness']) {
     await expect(briefing.getByRole('heading', { name: h, exact: true })).toBeVisible();
   }
-  await expect(briefing.getByText('Public parking, hours unknown')).toBeVisible();
+  await expect(briefing.locator('.access').getByText('Public parking, hours unknown')).toBeVisible(); // "At the site", not the stop rows
   const sources = briefing.locator('.sources');
   for (const origin of ['Observed', 'Reconstructed', 'Archived forecast', 'Derived']) {
     await expect(sources.locator('.tag--origin', { hasText: origin }).first()).toBeVisible();

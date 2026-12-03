@@ -75,6 +75,37 @@ Measured over several runs each (2026-11-30 to 12-01):
 That is close to the ~4–6 ms floor every run has. The phone decodes the framed format and still reads the
 older JSON one. Details: `.claude/knowledge/environment/cloudflare-workers-cpu.md`.
 
+### Revision in Phase 4 (2026-12-03): point shards and the live catalog
+
+Open-Meteo bills per location (≈ 47 weighted calls per site a day) and Worker CPU grows with the bytes a run
+moves, so the forecast-site count is capped by cost, not by design: **62 sites** now, at most **93**.
+- **Two catalogs.** The live catalog `data/sites/forecast-sites.json` (with a `siteSetVersion`, from
+  `pipelines/destinations`) is what the Worker fetches for and what `npm run bundles` copies to the phone's
+  `sites.json`. Recorded and replay bundles keep the frozen 31-site `data/sites/seed-sites.json`: their raw
+  captures cover only those points.
+- **Point shards.** Every Open-Meteo section is split into shards of at most 31 sites (catalog order), the size
+  whose CPU was measured, one shard per section and cron invocation. Ids follow from the catalog size
+  (`sectionIdsFor`): `sky`, `sky2`, `sky3`; `ens`, `ens2`, `ens3`; `clim1`, `clim1b`, `clim1c` … `clim3c`. Shard 1
+  keeps the ids from before, so stored values stay valid. Space stays one section.
+- **Schedule** (UTC, still 3 crons): space `*/10 * * * *`; cloud `5,15,25,35,45,55 * * * *` (sky shards at
+  :05/:15/:45, ens shards at :25/:35/:55); clim `7,17,27 3,4,5 * * *` (year by hour, shard by minute). A slot whose
+  shard the catalog does not use does nothing. Each ens shard downloads only when its own meta shows a new
+  ECMWF run, and keeps its run metadata paired with its own data.
+- **Budgets.** At most one Open-Meteo section a minute (≤ ~158 weighted calls against the 600-a-minute limit; a
+  run over 500 is refused). Expected ≈ 2,940 calls a day at 62 sites and ≈ 4,410 at 93, against a hard stop of
+  4,500 (45 % of the free tier). KV writes ≈ 270–330 a day at 62 sites (worst ≤ 594), ≈ 330–420 at 93 (worst ≤ 747).
+  Counted in `apps/worker/src/scheduled.ts` and its tests.
+- **Phone.** It asks for every shard its `sites.json` implies and builds each site's sky only from its own
+  shard (provenance `om-gem`, `om-gem-2`, …), so a missing or stale shard makes only its own sites "Can't tell"
+  or aged, with a disclosure; it is never filled from another shard. `/v1/status` reads KV metadata only.
+- **Catalog rebuilds.** Each shard's KV metadata keeps a hash of its points; when a rebuilt catalog changes them,
+  the shard counts as absent and is fetched again from the next space ticks (not after the next ensemble run or
+  the next day), so the phone is not left rejecting old batches.
+- **Site provenance.** For the live catalog the bundle cites the catalog's own `sources` (the Geofabrik OSM
+  extract with its data timestamp, CPCAD, Ontario's Provincial Park Regulated, Parks Canada) and says how many
+  sites are the hand-checked seed list and how many were labelled by rules from OSM tags. Recorded and replay
+  bundles keep the seed record (Overpass, hand-picked).
+
 **Cost of this choice:** the server-side alert loop (§8, Phase 5) needs compute that Workers Free
 can't give. It will be decided in Phase 5 (GitHub Actions or another free batch runner). D1 and R2
 are not used in Phase 2; KV holds the snapshots.

@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
-import { captureFramed, captureSnapshot } from './live-fixture.ts';
+import { CAPTURE_SECTIONS, captureCatalog, captureFramed, captureSnapshot } from './live-fixture.ts';
 import { SNAPSHOT_CONTENT_TYPE } from '../../../packages/bundle/src/snapshot-codec.ts';
-import { SECTION_IDS } from '../../../packages/bundle/src/snapshot.ts';
+import type { SectionId } from '../../../packages/bundle/src/snapshot.ts';
 
 export const RECORDED = 'recorded-20261130T0300Z.json';
 export const MAY = 'replay-2024-05-10.json';
@@ -29,17 +29,32 @@ export async function isolate(page: Page): Promise<void> {
   // The Aurora API answers "unavailable" unless a test mocks it (mockLive), so live falls back to the
   // recorded entry. Only /v1 paths are routed, never the rest of the dev server.
   await page.route('**/v1/**', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+  // The live path's catalog: the 31 seed sites the recorded capture covers, never the live catalog
+  // (data/sites/forecast-sites.json), so live tests do not depend on what that file holds.
+  const catalog = JSON.stringify(captureCatalog());
+  await page.route('**/data/bundles/sites.json', (route) => route.fulfill({ status: 200, body: catalog, contentType: 'application/json' }));
+  // Candidate stops: small hand-made tiles (e2e/fixtures/candidates), never the pipeline's output, so a rerun
+  // of pipelines/destinations can't change what the tests see.
+  await page.route('**/data/candidates/*', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+    const file = new URL(name, candidateFixtures);
+    return /^[\w.-]+\.json$/.test(name) && existsSync(file)
+      ? route.fulfill({ status: 200, body: readFileSync(file), contentType: 'application/json' })
+      : route.fulfill({ status: 404 });
+  });
 }
+
+const candidateFixtures = new URL('./fixtures/candidates/', import.meta.url);
 
 /**
  * Serves the recorded capture as the server's live snapshots (registered after isolate, so it wins): framed
  * as the Worker serves them, or in the legacy plain-JSON format the Worker stored before.
  */
 export async function mockLive(page: Page, format: 'framed' | 'legacy' = 'framed'): Promise<void> {
-  const bodies = new Map(SECTION_IDS.map((s) => [s, format === 'framed' ? Buffer.from(captureFramed(s)) : JSON.stringify(captureSnapshot(s))]));
+  const bodies = new Map(CAPTURE_SECTIONS.map((s) => [s, format === 'framed' ? Buffer.from(captureFramed(s)) : JSON.stringify(captureSnapshot(s))]));
   const contentType = format === 'framed' ? SNAPSHOT_CONTENT_TYPE : 'application/json';
   await page.route('**/v1/snapshot/*', (route) => {
-    const section = new URL(route.request().url()).pathname.split('/').pop() as (typeof SECTION_IDS)[number];
+    const section = new URL(route.request().url()).pathname.split('/').pop() as SectionId;
     const body = bodies.get(section);
     return body ? route.fulfill({ status: 200, body, headers: { 'Content-Type': contentType, ETag: `"${section}-1"` } }) : route.fulfill({ status: 404 });
   });

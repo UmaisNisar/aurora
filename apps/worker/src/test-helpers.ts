@@ -1,4 +1,4 @@
-import { CLIM_SECTIONS, SECTION_IDS, type RequestSpec, type SectionId, type Snapshot } from '../../../packages/bundle/src/snapshot.ts';
+import { ALL_SECTION_IDS, sectionIdsFor, sectionInfo, type RequestSpec, type SectionId, type Snapshot } from '../../../packages/bundle/src/snapshot.ts';
 import { decodeSnapshot } from '../../../packages/bundle/src/snapshot-codec.ts';
 import type { Deps, Kv, Point } from './types.ts';
 
@@ -84,9 +84,21 @@ export const POINTS: Point[] = [
 
 export const META_BODY = (init: number) => JSON.stringify({ last_run_initialisation_time: init, last_run_availability_time: init + 25_000 });
 
-/** A small fixed request set per section, standing in for @aurora/bundle's sectionRequests. */
+/** The sections of the two-point test catalog: one shard, the six ids from before sharding. */
+export const SECTIONS = sectionIdsFor(POINTS.length);
+
+/**
+ * A small fixed request set per section, standing in for @aurora/bundle's sectionRequests. Later shards ask the same
+ * keys at URLs ending in their shard number (".../forecast/2").
+ */
 export function fakeRequests(section: SectionId): RequestSpec[] {
-  switch (section) {
+  const { kind, shard, year } = sectionInfo(section);
+  const specs = baseRequests(kind, year);
+  return shard ? specs.map((r) => ({ ...r, url: `${r.url}/${shard + 1}` })) : specs;
+}
+
+function baseRequests(kind: ReturnType<typeof sectionInfo>['kind'], year: number): RequestSpec[] {
+  switch (kind) {
     case 'space':
       return [
         { key: 'swpc-kp-forecast', url: 'https://swpc.test/kp.json', estimatedCost: 0 },
@@ -102,8 +114,8 @@ export function fakeRequests(section: SectionId): RequestSpec[] {
         { key: 'om-meta-ecmwf_ifs025_ensemble', url: 'https://om.test/meta/ens', estimatedCost: 0 },
         { key: 'om-ensemble', url: 'https://om.test/ensemble', estimatedCost: 158.1, form: { latitude: '44.33,45.12', longitude: '-79.32,-78.54' } },
       ];
-    default: {
-      const y = 2023 + CLIM_SECTIONS.indexOf(section);
+    case 'clim': {
+      const y = 2023 + year;
       return [{ key: `om-clim-era5-${y}`, url: `https://om.test/era5/${y}`, estimatedCost: 31, form: { start_date: `${y}-11-01` } }];
     }
   }
@@ -118,6 +130,7 @@ export function makeDeps(routes: Record<string, Route>, now = new Date('2026-11-
   const deps: Deps = {
     sectionRequests: (section) => fakeRequests(section),
     points: POINTS,
+    sections: SECTIONS,
     fetch: async (url, init) => {
       calls.push({ url, init });
       const r = routes[url];
@@ -135,7 +148,7 @@ export const ok = (body: string, headers: Record<string, string> = {}) => () => 
 /** Every request in `fakeRequests` answering 200 with a recognisable body; the ensemble meta names run `init`. */
 export function allOk(init = 1_764_460_800): Record<string, Route> {
   const routes: Record<string, Route> = {};
-  for (const s of SECTION_IDS) {
+  for (const s of ALL_SECTION_IDS) {
     for (const r of fakeRequests(s)) {
       routes[r.url] = r.key.startsWith('om-meta')
         ? ok(META_BODY(init))

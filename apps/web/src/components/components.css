@@ -170,3 +170,40 @@
 .confirm__small { color: var(--ink-mid); font-size: var(--fs-foot) !important; }
 .confirm__btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .btn--warn { background: var(--signal-amber); color: #1f1400; }
+
+/* Tapped stop: floating card (chrome, so glass) in the install card's slot. Fixed height; text clamps. */
+.stopcard {
+  position: fixed; z-index: 25; top: calc(var(--safe-top) + 104px); left: var(--gutter); right: var(--gutter);
+  height: 280px; padding: 6px 14px 8px; border-radius: 20px; display: grid; align-content: start; gap: 4px; overflow: hidden; font-size: var(--fs-foot);
+}
+.stopcard p { margin: 0; }
+.stopcard__top { display: flex; align-items: center; justify-content: space-between; height: 32px; }
+.stopcard__eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-mid); }
+.stopcard__close { width: var(--hit); height: var(--hit); margin-right: -12px; border: 0; background: none; color: var(--ink-mid); font-size: 24px; }
+.stopcard__name { margin: 0; font-size: var(--fs-headline); line-height: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.stopcard__access { font-weight: 700; color: var(--ink-hi); }
+.stopcard__access--muted { color: var(--signal-amber); }
+.stopcard__reason, .stopcard__line { color: var(--ink-mid); line-height: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.stopcard__one { color: var(--ink-mid); line-height: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.stopcard__links { display: flex; align-items: center; justify-content: space-between; height: var(--hit); }
+.stopcard__links a, .stopcard__links button { display: inline-flex; align-items: center; height: var(--hit); padding: 0; border: 0; background: none; color: var(--aurora-teal); font-size: var(--fs-sub); font-weight: 600; }
+
+/* Other stops near here: fixed 64 px rows; the box reserves five rows and the button slot is always there. */
+.stops__box { min-height: calc(5 * 64px + 4 * 8px); }
+.stops__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.stop { position: relative; height: 64px; padding: 8px 52px 8px 12px; border-radius: 12px; background: var(--night-2); display: grid; grid-template-rows: 18px 16px 14px; gap: 1px; overflow: hidden; }
+.stop > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.stop__name { font-size: var(--fs-sub); font-weight: 600; }
+.stop__sub { font-size: var(--fs-cap); color: var(--ink-mid); }
+.stop__reason { font-size: 11px; color: var(--ink-mid); }
+/* Greyed but still >= 4.5:1: a darker row and dimmer (not low-contrast) text; the amber line says why in words. */
+.stop--muted { background: var(--night-1); box-shadow: inset 0 0 0 1px var(--hairline); }
+.stop--muted .stop__name, .stop--muted .stop__reason { color: #7d889c; }
+.stop--muted .stop__sub { color: var(--signal-amber); }
+.stop--skel { align-content: center; gap: 8px; }
+.stop--skel .skel:last-child { width: 60%; }
+.stop__src { position: absolute; right: 0; top: 10px; width: var(--hit); height: var(--hit); display: grid; place-items: center; color: var(--aurora-teal); font-size: var(--fs-cap); font-weight: 700; }
+.stops__empty { margin: 0; padding: 24px 12px; border-radius: 12px; background: var(--night-2); color: var(--ink-mid); font-size: var(--fs-sub); text-align: center; }
+/* Padding, not the button's margin: a margin would collapse through the slot and shift it when the button appears. */
+.stops__more { height: 52px; padding-top: 8px; }
+.stops__more .dest__more { width: 100%; margin: 0; }

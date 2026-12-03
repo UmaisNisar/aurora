@@ -77,7 +77,10 @@ async function main() {
     const lon = e.lon ?? e.center?.lon;
     if (lat === undefined || lon === undefined) throw new Error(`${p.id}: no coordinates`);
     const permit = e.tags['access'] === 'permit';
-    const closed = /\b(sunset|dusk)\b|^(0[5-9]|1\d):\d\d-(1\d|2[0-2]):\d\d$/.test(e.tags['opening_hours'] ?? '');
+    // Any mapped opening_hours other than exactly "24/7" may mean closed at night (no parser; same rule as
+    // pipelines/destinations/rules.py hours_may_close).
+    const hours = (e.tags['opening_hours'] ?? '').trim();
+    const closed = hours !== '' && hours !== '24/7';
     // OSM tags only raise caution: they never replace a status set from an official source.
     const handSet = p.access.status === 'verified-night-access' || p.access.status === 'posted-hours-closed-at-night';
     const access = closed && !handSet ? { ...p.access, status: 'posted-hours-closed-at-night' as const }

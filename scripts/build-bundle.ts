@@ -1,14 +1,15 @@
 // Raw captures → Bundle JSON files in data/bundles. Usage: npx tsx scripts/build-bundle.ts (npm run bundles)
 // The builder itself is pure and lives in packages/bundle; this wrapper reads data/raw and data/sites and
 // writes the recorded and replay bundles, plus the two inputs the phone needs to build a live bundle:
-// kp-history.json (compact GFZ definitive Kp) and sites.json (the seed-site catalog).
+// kp-history.json (compact GFZ definitive Kp) and sites.json (the live catalog, data/sites/forecast-sites.json).
+// Recorded and replay bundles keep the frozen seed catalog: their raw captures cover only those 31 points.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Bundle } from '../packages/core/src/types/index.ts';
 import {
   ACT_CLIM, REPLAYS, buildRecorded as buildRecordedFrom, buildReplay as buildReplayFrom, decodeKpHistory, encodeKpHistory, type KpHistory, type KpHistoryFile, type ReplayDef,
 } from '../packages/bundle/src/index.ts';
-import { RAW, ROOT, loadCatalog, loadKpHistory } from './lib/inputs.ts';
+import { RAW, ROOT, loadCatalog, loadKpHistory, loadLiveCatalog } from './lib/inputs.ts';
 import { RawStore } from './lib/raw-store.ts';
 
 let cached: { catalog: ReturnType<typeof loadCatalog>; kp: KpHistory } | null = null;
@@ -60,8 +61,8 @@ function main() {
   }
   writeFileSync(join(outDir, 'index.json'), `${JSON.stringify(index, null, 1)}\n`);
   // Inputs for live bundles built on the device (not listed in index.json: they are not bundles).
-  const { catalog, kp } = inputs();
-  for (const [file, data] of [['kp-history.json', compactKpHistory(kp)], ['sites.json', catalog]] as const) {
+  const { kp } = inputs();
+  for (const [file, data] of [['kp-history.json', compactKpHistory(kp)], ['sites.json', loadLiveCatalog()]] as const) {
     const text = JSON.stringify(data);
     writeFileSync(join(outDir, file), text);
     console.log(`${file}: ${(Buffer.byteLength(text) / 1e3).toFixed(0)} kB`);

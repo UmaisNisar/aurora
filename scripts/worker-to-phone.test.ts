@@ -6,13 +6,13 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildLive, decodeSnapshot, isoZ, pointsFor, readFrame, sectionRequests, type Snapshot } from '../packages/bundle/src/index.ts';
+import { buildLive, decodeSnapshot, isoZ, pointsFor, readFrame, sectionIdsFor, sectionRequests, type Snapshot } from '../packages/bundle/src/index.ts';
 import { evaluate, type Bundle, type EvaluationResult, type TripPrefs } from '../packages/core/src/index.ts';
 import { createApp } from '../apps/worker/src/app.ts';
 import { MAX_BODY_BYTES } from '../apps/worker/src/fetcher.ts';
 import { runScheduled } from '../apps/worker/src/scheduled.ts';
 import { FakeKv } from '../apps/worker/src/test-helpers.ts';
-import { SECTIONS, isoNoMs, type Deps } from '../apps/worker/src/types.ts';
+import { isoNoMs, type Deps } from '../apps/worker/src/types.ts';
 import { compactKpHistory } from './build-bundle.ts';
 import { RAW, loadCatalog, loadKpHistory } from './lib/inputs.ts';
 import { RawStore } from './lib/raw-store.ts';
@@ -21,6 +21,7 @@ const store = new RawStore(join(RAW, readdirSync(RAW).filter((d) => d.startsWith
 const catalog = loadCatalog();
 const kpFile = compactKpHistory(loadKpHistory());
 const points = pointsFor(catalog.sites);
+const SECTIONS = sectionIdsFor(points.length);
 const T0 = Date.parse(store.load('points')!.retrievedAt); // the capture's request time: 03:00:48Z, minute 0
 const H = 3_600_000;
 const prefs: TripPrefs = {
@@ -44,7 +45,7 @@ function deps(at: number, failing: string | null, failure: Failure, texts?: Map<
   const byRequest = new Map(SECTIONS.flatMap((s) => sectionRequests(s, isoZ(at), points))
     .map((r) => [`${r.url}\n${r.form ? new URLSearchParams(r.form).toString() : ''}`, r.key]));
   return {
-    sectionRequests, points, now: () => new Date(at), log: () => {},
+    sectionRequests, points, sections: SECTIONS, now: () => new Date(at), log: () => {},
     fetch: async (url, init) => {
       const key = byRequest.get(`${url}\n${typeof init?.body === 'string' ? init.body : ''}`);
       if (!key) throw new TypeError(`unexpected request ${url}`);

@@ -7,18 +7,18 @@
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { SECTION_IDS, buildLive, decodeSnapshot, isoZ, type KpHistoryFile, type SiteCatalog, type Snapshot } from '../../packages/bundle/src/index.ts';
+import { buildLive, decodeSnapshot, isoZ, sectionIdsFor, type KpHistoryFile, type SectionId, type SiteCatalog, type Snapshot } from '../../packages/bundle/src/index.ts';
 import { evaluateSite } from '../../packages/core/src/index.ts';
 import { ROOT } from '../lib/inputs.ts';
 import { duePairs } from './due.mjs';
-import { AT_SITE, siteOnlyPrefs, toRecord, type FetchFailureNote } from './record.ts';
+import { AT_SITE, RECORD_SCHEMA, siteOnlyPrefs, toRecord, type FetchFailureNote } from './record.ts';
 
 export const DEFAULT_BASE = 'https://aurora.aurora-hunt.workers.dev';
 const BUNDLES = join(ROOT, 'data/bundles');
 
-/** Every section from the deployed Worker, checked by the shared decoder. Failures are noted, never filled in. */
-export async function fetchSnapshots(base: string, fetchFn: typeof fetch): Promise<{ snapshots: Snapshot[]; failures: FetchFailureNote[] }> {
-  const one = async (section: (typeof SECTION_IDS)[number]): Promise<Snapshot | FetchFailureNote> => {
+/** Every section of the catalog from the deployed Worker, checked by the shared decoder. Failures are noted, never filled in. */
+export async function fetchSnapshots(base: string, fetchFn: typeof fetch, sections: readonly SectionId[]): Promise<{ snapshots: Snapshot[]; failures: FetchFailureNote[] }> {
+  const one = async (section: SectionId): Promise<Snapshot | FetchFailureNote> => {
     let reason = 'network error';
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -35,7 +35,7 @@ export async function fetchSnapshots(base: string, fetchFn: typeof fetch): Promi
     }
     return { section, reason };
   };
-  const results = await Promise.all(SECTION_IDS.map(one));
+  const results = await Promise.all(sections.map(one));
   return {
     snapshots: results.filter((r): r is Snapshot => 'entries' in r),
     failures: results.filter((r): r is FetchFailureNote => !('entries' in r)),
@@ -86,19 +86,25 @@ export async function runLog(o: LogOptions): Promise<{ exitCode: number; written
   const referenceNow = isoZ(o.now.getTime());
   let file = runFile(o.out, referenceNow);
   if (existsSync(file)) file = file.replace(/\.jsonl$/, `-${process.pid}.jsonl`); // two runs in one second: never share a file
-  const { snapshots, failures } = await fetchSnapshots((o.base ?? DEFAULT_BASE).replace(/\/+$/, ''), o.fetchFn ?? fetch);
   let bundle;
+  let siteSetVersion: string | null = null;
+  let failures: FetchFailureNote[] = [];
   try {
     const dir = o.bundlesDir ?? BUNDLES;
-    bundle = buildLive(snapshots, readJson<SiteCatalog>(join(dir, 'sites.json')), readJson<KpHistoryFile>(join(dir, 'kp-history.json')), referenceNow);
+    const catalog = readJson<SiteCatalog>(join(dir, 'sites.json'));
+    const kp = readJson<KpHistoryFile>(join(dir, 'kp-history.json'));
+    siteSetVersion = catalog.siteSetVersion ?? null;
+    const fetched = await fetchSnapshots((o.base ?? DEFAULT_BASE).replace(/\/+$/, ''), o.fetchFn ?? fetch, sectionIdsFor(catalog.sites.length));
+    failures = fetched.failures;
+    bundle = buildLive(fetched.snapshots, catalog, kp, referenceNow);
   } catch (err) {
     const error = `bundle could not be built: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300);
-    appendLines(file, [{ schema: 1, loggedAt: isoZ(clock().getTime()), error }]);
+    appendLines(file, [{ schema: RECORD_SCHEMA, loggedAt: isoZ(clock().getTime()), siteSetVersion, error }]);
     return { exitCode: 1, written: 1, file };
   }
   const records = pairs.flatMap((pair) => bundle.sites.map((site) => {
     const ev = evaluateSite(bundle, site, AT_SITE, siteOnlyPrefs(site, pair), o.now);
-    return toRecord(ev, bundle, pair, { loggedAt: isoZ(clock().getTime()), referenceNow, fetchFailures: failures });
+    return toRecord(ev, bundle, pair, { loggedAt: isoZ(clock().getTime()), referenceNow, siteSetVersion, fetchFailures: failures });
   }));
   appendLines(file, records);
   return { exitCode: 0, written: records.length, file };

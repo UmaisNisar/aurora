@@ -1,0 +1,70 @@
+{
+ "version": "cand-fixture-1",
+ "tile": "44_-82",
+ "candidates": [
+  {
+   "id": "way/9001",
+   "name": null,
+   "kind": "parking",
+   "lat": 44.512,
+   "lon": -80.19,
+   "site": "on-0005",
+   "dSite": 1.2,
+   "rank": 1,
+   "access": "check-park-rules",
+   "closed": true,
+   "reason": "Inside a provincial park — check this park's night rules",
+   "area": "Fixture Provincial Park",
+   "waterN": 0.5,
+   "src": "https://www.openstreetmap.org/way/9001"
+  },
+  {
+   "id": "node/9002",
+   "name": "Fixture Harbour Launch",
+   "kind": "slipway",
+   "lat": 44.53,
+   "lon": -80.15,
+   "site": "on-0005",
+   "dSite": 5.0,
+   "rank": 2,
+   "access": "public-parking-hours-unknown",
+   "closed": false,
+   "reason": "Public parking, hours unknown",
+   "area": null,
+   "waterN": 0.5,
+   "src": "https://www.openstreetmap.org/node/9002"
+  },
+  {
+   "id": "way/9005",
+   "name": "Fixture Beach Lot",
+   "kind": "beach",
+   "lat": 44.49,
+   "lon": -80.3,
+   "site": "on-0005",
+   "dSite": 8.3,
+   "rank": 5,
+   "access": "public-parking-hours-unknown",
+   "closed": false,
+   "reason": "Public parking, hours unknown",
+   "area": null,
+   "waterN": 0.5,
+   "src": "https://www.openstreetmap.org/way/9005"
+  },
+  {
+   "id": "way/9007",
+   "name": null,
+   "kind": "picnic_site",
+   "lat": 44.47,
+   "lon": -80.25,
+   "site": "on-0005",
+   "dSite": 5.1,
+   "rank": 7,
+   "access": "public-parking-hours-unknown",
+   "closed": false,
+   "reason": "Public parking, hours unknown",
+   "area": null,
+   "waterN": 0.5,
+   "src": "https://www.openstreetmap.org/way/9007"
+  }
+ ]
+}

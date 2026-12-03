@@ -3,6 +3,7 @@ import { AttributionControl, GeoJSONSource, LngLatBounds, Map as MapLibreMap, Ma
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLon, RecState } from '@aurora/core';
+import { CANDIDATE_MIN_ZOOM, isMuted, type Bounds, type Candidate } from '../candidates/candidates.ts';
 import { REC_STATE_META } from '../lib/states.ts';
 import { circleRing } from './geo.ts';
 import styleUrl from './style.json?url';
@@ -50,12 +51,30 @@ export interface MapViewProps {
   onSelectSite?: (id: string) => void;
   /** When set, a tap on the map picks a point (drop-a-pin) instead of selecting sites. */
   onPickPoint?: (p: LatLon) => void;
+  /** Candidate stops from the tiles in view (empty below CANDIDATE_MIN_ZOOM). Drawn as quiet dots. */
+  candidates: readonly Candidate[];
+  selectedCandidateId: string | null;
+  /** A tap on a dot (its id), or on empty map (null). */
+  onSelectCandidate?: (id: string | null) => void;
+  /** After every camera move: zoom and the visible bounds. */
+  onViewChange?: (v: { zoom: number; bounds: Bounds }) => void;
   ref?: Ref<MapHandle>;
 }
 
 const ONTARIO = { center: [-80.2, 45.6] as [number, number], zoom: 4.6 };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/**
+ * Always shown, so the control never grows when data arrives. The full statements (from the candidate
+ * index) are in the Data source panel under "Map and stop data". OpenFreeMap's own credit comes from its TileJSON.
+ */
+const CUSTOM_ATTRIBUTION = [
+  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>',
+  '<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">Stops: ODbL</a>',
+  'Contains information under OGL – Canada and OGL – Ontario',
+];
+/** Half a 44 px target around a tap: dots are small, the hit area is not. */
+const HIT_PX = 22;
 
 export function MapView(props: MapViewProps) {
   const { home, driveRadiusKm, driveLabel, showDriveRing, sites, bestSiteId, selectedSiteId, mood, shimmerBest, bottomInset, topInset, ref } = props;
@@ -111,15 +130,35 @@ export function MapView(props: MapViewProps) {
     }
     mapRef.current = map;
     map.touchZoomRotate.disableRotation();
-    map.addControl(new AttributionControl({ compact: false }), 'bottom-left');
+    map.addControl(new AttributionControl({ compact: false, customAttribution: CUSTOM_ATTRIBUTION }), 'bottom-left');
+    // Dev server only (stripped from builds): lets e2e set the camera and find dots on the canvas.
+    if (import.meta.env.DEV) (window as unknown as { __auroraMap?: MapLibreMap }).__auroraMap = map;
+    const reportView = () => {
+      const b = map.getBounds();
+      propsRef.current.onViewChange?.({ zoom: map.getZoom(), bounds: { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() } });
+    };
     map.on('webglcontextlost', () => setFailed(true));
     map.on('load', () => {
       addOverlayLayers(map);
       setReady(true);
+      reportView();
     });
+    map.on('moveend', reportView);
     map.on('click', (e) => {
       const p = propsRef.current;
-      p.onPickPoint?.({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+      if (p.onPickPoint) return p.onPickPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+      if (!p.onSelectCandidate || !map.getLayer('cand-dots')) return;
+      const { x, y } = e.point;
+      const hits = map.queryRenderedFeatures([[x - HIT_PX, y - HIT_PX], [x + HIT_PX, y + HIT_PX]], { layers: ['cand-dots'] });
+      let best: { id: string; d: number } | null = null;
+      for (const f of hits) {
+        const id = f.properties?.id;
+        if (typeof id !== 'string' || f.geometry.type !== 'Point') continue;
+        const pt = map.project(f.geometry.coordinates as [number, number]);
+        const d = Math.hypot(pt.x - x, pt.y - y);
+        if (!best || d < best.d) best = { id, d };
+      }
+      p.onSelectCandidate(best?.id ?? null);
     });
     const live = markers.current;
     return () => {
@@ -161,6 +200,23 @@ export function MapView(props: MapViewProps) {
       features: sites.filter((s) => s.outOfRange).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })),
     });
   }, [ready, sites]);
+
+  // Candidate stops: canvas dots (thousands at a time would be too many DOM buttons). The briefing's
+  // "Other stops near here" list is their keyboard and screen-reader alternative.
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!ready || !m) return;
+    m.getSource<GeoJSONSource>('cands')?.setData({
+      type: 'FeatureCollection',
+      features: props.candidates.map((c) => ({ type: 'Feature', properties: { id: c.id, muted: isMuted(c) }, geometry: { type: 'Point', coordinates: [c.lon, c.lat] } })),
+    });
+  }, [ready, props.candidates]);
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!ready || !m) return;
+    const c = props.selectedCandidateId ? props.candidates.find((x) => x.id === props.selectedCandidateId) : undefined;
+    m.getSource<GeoJSONSource>('cand-sel')?.setData(c ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.lon, c.lat] } }] } : EMPTY);
+  }, [ready, props.selectedCandidateId, props.candidates]);
 
   // In-range sites: real buttons, so they have screen-reader labels and 44 px hit targets.
   useEffect(() => {
@@ -246,7 +302,19 @@ export function MapView(props: MapViewProps) {
 }
 
 function addOverlayLayers(map: MapLibreMap) {
-  for (const id of ['drive-ring', 'home', 'sites-out']) map.addSource(id, { type: 'geojson', data: EMPTY });
+  for (const id of ['drive-ring', 'home', 'sites-out', 'cands', 'cand-sel']) map.addSource(id, { type: 'geojson', data: EMPTY });
+  // Candidate stops: smaller and greyer than any site marker; greyed further when muted (closed, permit, unknown).
+  map.addLayer({
+    id: 'cand-dots', type: 'circle', source: 'cands', minzoom: CANDIDATE_MIN_ZOOM,
+    paint: {
+      'circle-radius': 3.5,
+      'circle-color': ['case', ['get', 'muted'], '#5d6a82', '#9aa8c0'],
+      'circle-opacity': ['case', ['get', 'muted'], 0.5, 0.85],
+      'circle-stroke-color': '#05070d',
+      'circle-stroke-width': 1,
+    },
+  });
+  map.addLayer({ id: 'cand-sel', type: 'circle', source: 'cand-sel', minzoom: CANDIDATE_MIN_ZOOM, paint: { 'circle-radius': 6, 'circle-color': '#e8eef8', 'circle-stroke-color': '#2BC4C9', 'circle-stroke-width': 2 } });
   // Inner glow edge, not a filled blob. The ring runs clockwise, so a positive offset is inward.
   map.addLayer({ id: 'drive-ring-glow', type: 'line', source: 'drive-ring', paint: { 'line-color': '#2BC4C9', 'line-width': 14, 'line-offset': 7, 'line-blur': 12, 'line-opacity': 0.22 } });
   map.addLayer({ id: 'drive-ring-line', type: 'line', source: 'drive-ring', paint: { 'line-color': '#2BC4C9', 'line-width': 1.2, 'line-opacity': 0.6, 'line-dasharray': [3, 2] } });

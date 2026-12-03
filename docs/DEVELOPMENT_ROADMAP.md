@@ -115,6 +115,18 @@ chance; later arrival never adds pre-arrival minutes); logging verified in D1.
 
 ## Phase 4 — Destination discovery
 
+> **Status 2026-12-03:** built and deployed; committed on `phase-4/destination-discovery`.
+> - `pipelines/destinations/` builds 62 forecast sites (31 hand-checked seeds + 31 pipeline picks, ≥ 35 km apart,
+>   ≥ 25 km from cities and 10 km from towns) and 5,148 candidate stops in 2° tiles (ODbL).
+> - **≤ 300 forecast sites is not possible at $0**: Open-Meteo bills per location (~47 calls per site per day).
+>   Open-Meteo sections are point shards of 31; 62 sites ≈ 2,900 calls a day (hard stop 4,500).
+> - Light pollution: the NASA Black Marble step is built but needs the owner's free Earthdata account; until
+>   then darkness is "not yet measured" (`bortleEst` null).
+> - Not built: the drive-time area (needs an ORS key) and the "dark, no known public place to stop" gap layer
+>   (needs darkness data).
+> - Gate: the label check of 30 random candidates against live OSM tags passed and no cluster has a closed or
+>   permit marker; the satellite look is the owner's (`docs/research/phase-4-spot-check.md`).
+
 - Python pipeline: Geofabrik Ontario → candidates. Hard safety excludes; CPCAD and Ontario parks
   per-site night-access status (verified per park or "unknown — check"), never inferred from park type alone; access labels; light pollution (Falchi); water-to-north score; merging; clustering
   into ≤ 300 forecast sites; 2° tiles; ODbL notice. Monthly rebuild.

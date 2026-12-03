@@ -1,6 +1,5 @@
-import { SECTION_IDS, type RequestSpec, type SectionId } from '../../../packages/bundle/src/snapshot.ts';
+import type { RequestSpec, SectionId } from '../../../packages/bundle/src/snapshot.ts';
 
-export const SECTIONS: readonly SectionId[] = SECTION_IDS;
 export const snapKey = (section: SectionId) => `snap:${section}`;
 
 /** A forecast site as the request builder and the routing matrix see it. */
@@ -27,7 +26,10 @@ export interface Bindings {
 /** Everything the handlers need from outside, injected so tests never touch the network or the real request builder. */
 export interface Deps {
   sectionRequests: (section: SectionId, nowIso: string, points: Point[]) => RequestSpec[];
+  /** The live catalog's forecast sites, in catalog order (point shards are cut from this order). */
   points: Point[];
+  /** The sections those points use (sectionIdsFor(points.length)). */
+  sections: readonly SectionId[];
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
   now: () => Date;
   log: (line: string) => void;
@@ -48,6 +50,19 @@ export interface SnapMeta {
   nf: number;
   /** ens only: the stored ensemble meta's last_run_initialisation_time, so a run can tell "no new run" without reading the value. */
   r?: number;
+  /** Open-Meteo sections: sitesHash of the shard's points the batches were requested for. */
+  p?: string;
+}
+
+/** Short FNV-1a hash of the site ids and coordinates, so cached drive times miss when the site list
+ * changes, and a stored point shard is refetched when its points change (SnapMeta.p). */
+export function sitesHash(points: readonly { id: string; lat: number; lon: number }[]): string {
+  let h = 0x811c9dc5;
+  for (const ch of points.map((p) => `${p.id},${p.lat},${p.lon}`).join(';')) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
 }
 
 /** ISO 8601 UTC without milliseconds, as every retrievedAt in the project. */

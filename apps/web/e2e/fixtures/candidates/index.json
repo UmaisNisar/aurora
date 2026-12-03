@@ -1,0 +1,49 @@
+{
+ "schema": 1,
+ "version": "cand-fixture-1",
+ "siteSetVersion": "sites-fixture",
+ "generatedAt": "2026-12-03T00:00:00Z",
+ "tileDeg": 2,
+ "licence": "Fixture licence: candidate stops (c) OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0.",
+ "attribution": [
+  "(c) OpenStreetMap contributors",
+  "Fixture: contains information licensed under the Open Government Licence - Canada.",
+  "Fixture: contains information licensed under the Open Government Licence - Ontario."
+ ],
+ "darkness": "not yet measured (bortleEst null)",
+ "tiles": [
+  {
+   "tile": "44_-82",
+   "file": "44_-82.json",
+   "bbox": [
+    -82,
+    44,
+    -80,
+    46
+   ],
+   "count": 4
+  },
+  {
+   "tile": "44_-80",
+   "file": "44_-80.json",
+   "bbox": [
+    -80,
+    44,
+    -78,
+    46
+   ],
+   "count": 5
+  },
+  {
+   "tile": "42_-80",
+   "file": "42_-80.json",
+   "bbox": [
+    -80,
+    42,
+    -78,
+    44
+   ],
+   "count": 1
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "version": "cand-fixture-1",
+ "tile": "42_-80",
+ "candidates": [
+  {
+   "id": "way/9201",
+   "name": "Fixture Far Lot",
+   "kind": "parking",
+   "lat": 43.7,
+   "lon": -79.4,
+   "site": "on-0030",
+   "dSite": 9.0,
+   "rank": 1,
+   "access": "public-parking-hours-unknown",
+   "closed": false,
+   "reason": "Public parking, hours unknown",
+   "area": null,
+   "waterN": 0.5,
+   "src": "https://www.openstreetmap.org/way/9201"
+  }
+ ]
+}

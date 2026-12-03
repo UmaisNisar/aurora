@@ -1,12 +1,13 @@
 // Fetch every live section once, save the raw snapshots, and build a live bundle from them, exactly as
 // the phone will. Usage: npm run bundle:live  (needs `npm run bundles` first for sites.json and kp-history.json)
 // Writes data/live/snapshot-<section>.json and data/live/live-bundle.json (git-ignored).
-// Public endpoints, no keys; only the fixed seed-site coordinates are sent. A failed fetch keeps the
+// Public endpoints, no keys; only the fixed forecast-site coordinates (the live catalog) are sent. Every point shard
+// is fetched back to back, so at 62+ sites a run can reach Open-Meteo's 600-a-minute limit; fetchRaw then waits. A failed fetch keeps the
 // previous good entry from data/live (with its old retrievedAt), as the server does.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  SECTION_IDS, buildLive, isoZ, pointsFor, sectionRequests, toSnapshotEntry, type FetchFailure, type KpHistoryFile, type SiteCatalog, type Snapshot, type SnapshotEntry,
+  buildLive, sectionIdsFor, isoZ, pointsFor, sectionRequests, toSnapshotEntry, type FetchFailure, type KpHistoryFile, type SiteCatalog, type Snapshot, type SnapshotEntry,
 } from '../packages/bundle/src/index.ts';
 import { fetchRaw, rateLimitInfo } from '../packages/providers/src/index.ts';
 import { ROOT } from './lib/inputs.ts';
@@ -25,7 +26,7 @@ mkdirSync(LIVE, { recursive: true });
 
 let total = 0;
 const snapshots: Snapshot[] = [];
-for (const section of SECTION_IDS) {
+for (const section of sectionIdsFor(points.length)) {
   const file = join(LIVE, `snapshot-${section}.json`);
   const previous = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Snapshot) : null;
   const entries: SnapshotEntry[] = [];
@@ -34,7 +35,7 @@ for (const section of SECTION_IDS) {
     const raw = await fetchRaw(spec.url, { ...(spec.form ? { form: spec.form } : {}), retries: 1, maxWaitMs: 70_000, timeoutMs: 60_000 });
     const cost = rateLimitInfo(raw.headers).cost;
     total += cost ?? 0;
-    console.log(`${String(raw.status).padStart(3)} ${section.padEnd(5)} ${spec.key.padEnd(30)} ${String(raw.body.length).padStart(8)} B  ${spec.form ? `Open-Meteo cost ${cost ?? '?'} (estimated ${spec.estimatedCost})` : ''}`);
+    console.log(`${String(raw.status).padStart(3)} ${section.padEnd(6)} ${spec.key.padEnd(30)} ${String(raw.body.length).padStart(8)} B  ${spec.form ? `Open-Meteo cost ${cost ?? '?'} (estimated ${spec.estimatedCost})` : ''}`);
     if (raw.status === 200) entries.push(toSnapshotEntry(spec.key, raw));
     else {
       failures.push({ key: spec.key, reason: raw.status ? `HTTP ${raw.status}` : 'network error', at: raw.retrievedAt });

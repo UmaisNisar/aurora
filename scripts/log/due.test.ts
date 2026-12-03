@@ -70,7 +70,7 @@ describe('duePairs', () => {
       }
     }
     expect([...hours].filter((h) => !used.has(h)), 'scheduled hours that are never due').toEqual([]);
-  });
+  }, 60_000); // a whole year minute by minute: ~5 s alone, slower under the full suite
 
   it('works as the workflow gate: due=/at= in $GITHUB_OUTPUT, exit 0 either way', () => {
     const out = join(mkdtempSync(join(tmpdir(), 'due-')), 'gh-output');

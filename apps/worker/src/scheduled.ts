@@ -1,10 +1,21 @@
-import type { FetchFailure, SectionId } from '../../../packages/bundle/src/snapshot.ts';
+import { ALL_SECTION_IDS, sectionInfo, shardPoints, type FetchFailure, type SectionId } from '../../../packages/bundle/src/snapshot.ts';
 import { decodeSnapshot, encodeSnapshot, readFrame, toRawSnapshot, type RawSnapshot, type RawSnapshotEntry } from '../../../packages/bundle/src/snapshot-codec.ts';
 import { fetchEntry } from './fetcher.ts';
-import { SECTIONS, isoNoMs, snapKey, utcDay, type Deps, type Kv, type SnapMeta } from './types.ts';
+import { isoNoMs, sitesHash, snapKey, utcDay, type Deps, type Kv, type SnapMeta } from './types.ts';
 
-/** Open-Meteo's free tier allows 10,000 weighted calls a day; the plan expects ~1,500, so 3,000 is a hard stop. */
-export const OM_DAILY_BUDGET = 3_000;
+/**
+ * Open-Meteo's free tier allows 10,000 weighted calls a day. Expected per point shard of 31 sites (requests.ts
+ * OM_COST_PER_POINT): sky 24 runs × 31 = 744, ens ≈ 4 new ECMWF runs × 158.1 = 632, clim 3 years × 31 = 93, so
+ * ≈ 1,469 a shard: ≈ 2,939 a day at 62 sites (2 shards) and ≈ 4,408 at 93 (3 shards). 4,500 is the hard stop
+ * (45% of the free tier); at 93 sites it leaves ≈ 92, less than one more ensemble download.
+ */
+export const OM_DAILY_BUDGET = 4_500;
+/**
+ * Open-Meteo allows 600 weighted calls a minute. Each cron minute runs at most one Open-Meteo section (sectionsDue;
+ * a bootstrap rides only on the space tick, which costs 0), so a section run is a minute's spend. The largest is one
+ * ensemble shard, ≈ 158; a run that would pass this is refused ("minute limit") rather than risk the 600.
+ */
+export const OM_MINUTE_MAX = 500;
 export const ENSEMBLE_KEY = 'om-ensemble';
 export const ENSEMBLE_META_KEY = 'om-meta-ecmwf_ifs025_ensemble';
 const META_MAX_BYTES = 1024;
@@ -27,24 +38,34 @@ export const RUN_GROUPS: readonly { data: string; metas: readonly string[] }[] =
   { data: 'swpc-kp-forecast', metas: ['swpc-3day'] },
 ];
 
-/** One ERA5 year (section) per hour, at minute 35: three years in one value measured 9 ms of CPU, one year 4.5–6.9 ms (2026-12-01). */
-const CLIM_AT_HOUR: Partial<Record<number, SectionId>> = { 3: 'clim1', 4: 'clim2', 5: 'clim3' };
-/** The three crons in wrangler.jsonc. They never fire in the same minute, so each invocation does one section. */
-export const CRONS = { space: '*/10 * * * *', cloud: '5,25 * * * *', clim: '35 3,4,5 * * *' } as const;
+/** Open-Meteo sections on the cloud cron, by minute. Shard 1 keeps :05 (sky) and :25 (ens). */
+const CLOUD_AT_MINUTE: Partial<Record<number, SectionId>> = { 5: 'sky', 15: 'sky2', 25: 'ens', 35: 'ens2', 45: 'sky3', 55: 'ens3' };
+/** ERA5 on the clim cron: the hour picks the year (03/04/05 UTC = clim1/2/3), the minute the shard (:07/:17/:27). */
+const CLIM_HOURS = [3, 4, 5];
+const CLIM_MINUTES = [7, 17, 27];
+/**
+ * The three crons in wrangler.jsonc (3 of the account's 5). They never fire in the same minute, so each invocation
+ * does one section. Slots exist for MAX_SHARDS shards; a slot whose shard the catalog does not use does nothing.
+ */
+export const CRONS = { space: '*/10 * * * *', cloud: '5,15,25,35,45,55 * * * *', clim: '7,17,27 3,4,5 * * *' } as const;
 
 /**
- * Which sections a cron invocation runs, from its scheduled time (always a whole minute): space on the 10-minute
- * cron, sky at minute 5 and ens at minute 25 of each hour, clim1/clim2/clim3 at 03:35/04:35/05:35 UTC. One section per
- * invocation, each its own KV value, because Workers Free allows 10 ms of CPU per invocation and CPU grows with
- * every byte a run moves, including a previous value it reads back and rewrites (2026-11-30). A section with no
- * stored snapshot (first deploy, or a lost value) is a bootstrap candidate, started from the space cron only.
+ * Which of the catalog's `active` sections a cron invocation runs, from its scheduled time (always a whole minute):
+ * space on the 10-minute cron; sky shards at :05/:15/:45 and ens shards at :25/:35/:55 of each hour; ERA5 year y
+ * shard k at hour 03+y, minute :07+10k UTC. One section per invocation, each its own KV value, because Workers Free
+ * allows 10 ms of CPU per invocation and CPU grows with every byte a run moves, including a previous value it reads
+ * back and rewrites (2026-11-30). A section with no stored snapshot (first deploy, a lost value, or a shard added to
+ * the catalog) is a bootstrap candidate, started from the space cron only.
  */
-export function sectionsDue(at: Date, present: ReadonlySet<SectionId>): { scheduled: SectionId[]; bootstrap: SectionId[] } {
+export function sectionsDue(at: Date, present: ReadonlySet<SectionId>, active: readonly SectionId[]): { scheduled: SectionId[]; bootstrap: SectionId[] } {
   const m = at.getUTCMinutes();
   const spaceTick = m % 10 === 0;
-  const clim = m === 35 ? CLIM_AT_HOUR[at.getUTCHours()] : undefined;
-  const scheduled: SectionId[] = spaceTick ? ['space'] : m === 5 ? ['sky'] : m === 25 ? ['ens'] : clim ? [clim] : [];
-  return { scheduled, bootstrap: spaceTick ? SECTIONS.filter((s) => !present.has(s) && !scheduled.includes(s)) : [] };
+  const year = CLIM_HOURS.indexOf(at.getUTCHours());
+  const shard = CLIM_MINUTES.indexOf(m);
+  const clim = year >= 0 && shard >= 0 ? ALL_SECTION_IDS.find((s) => { const i = sectionInfo(s); return i.kind === 'clim' && i.year === year && i.shard === shard; }) : undefined;
+  const slot = spaceTick ? 'space' : (CLOUD_AT_MINUTE[m] ?? clim);
+  const scheduled = slot && active.includes(slot) ? [slot] : [];
+  return { scheduled, bootstrap: spaceTick ? active.filter((s) => !present.has(s) && !scheduled.includes(s)) : [] };
 }
 
 /**
@@ -85,7 +106,7 @@ export function ensembleNeeded(freshMeta: RawSnapshotEntry | null, storedRun: nu
 }
 
 /** Status summary for KV metadata, trimmed to KV's 1024-byte limit (failure details first, then entries). */
-export function buildMeta(s: { fetchedAt: string; entries: readonly { key: string; retrievedAt: string; status: number }[]; failures: readonly FetchFailure[] }, run: number | null = null): SnapMeta {
+export function buildMeta(s: { fetchedAt: string; entries: readonly { key: string; retrievedAt: string; status: number }[]; failures: readonly FetchFailure[] }, run: number | null = null, points: string | null = null): SnapMeta {
   const meta: SnapMeta = {
     v: 1,
     at: s.fetchedAt,
@@ -93,6 +114,7 @@ export function buildMeta(s: { fetchedAt: string; entries: readonly { key: strin
     f: s.failures.map((f) => [f.key, f.reason.slice(0, REASON_MAX)]),
     nf: s.failures.length,
     ...(run === null ? {} : { r: run }),
+    ...(points === null ? {} : { p: points }),
   };
   while (JSON.stringify(meta).length > META_MAX_BYTES && meta.f.length > 0) meta.f.pop();
   while (JSON.stringify(meta).length > META_MAX_BYTES && meta.e.length > 0) meta.e.pop();
@@ -134,6 +156,10 @@ export async function runSection(
 
   const attempt = async (spec: (typeof specs)[number]) => {
     if (spec.estimatedCost > 0) {
+      if (runCost + spec.estimatedCost > OM_MINUTE_MAX) {
+        failures.push({ key: spec.key, reason: 'minute limit', at: isoNoMs(deps.now()) });
+        return;
+      }
       if (spent + spec.estimatedCost > OM_DAILY_BUDGET) {
         failures.push({ key: spec.key, reason: 'budget', at: isoNoMs(deps.now()) });
         return;
@@ -177,21 +203,38 @@ export async function runSection(
 }
 
 /**
- * The cron handler. KV writes a day (Free allows 1,000; drive times are budgeted separately):
- *   snapshots   space 144 + sky 24 + clim 3 + ens ≈4 (new ECMWF run ~6-hourly; ≤ 24 while its fetch fails)  ≈ 175 (≤ 195)
- *   om:cost     reserved before + settled after each Open-Meteo-spending run: ≤ 2 × (24 + 3 + 4)          ≤  62 (≤ 102)
- *   attempt:*   only while a bootstrap keeps failing: ≤ 5 sections × 24                                   ≤ 120
- *   typical ≤ 237; worst case ≤ 417.
- * At most one absent section is bootstrapped per run, so no invocation does two sections' work (CPU), and the
- * estimated Open-Meteo cost is recorded before the calls, so a run killed mid-way still counts its spend.
+ * The cron handler. KV writes a day (Free allows 1,000; drive times are budgeted separately), for S point shards:
+ *   snapshots   space 144 + sky 24·S + clim 3·S + ens ≈ 4·S (a new ECMWF run ~6-hourly; ≤ 24·S while its fetch fails)
+ *   om:cost     a reservation before each Open-Meteo-spending run, and a settle write only if the actual cost differs
+ *               from the estimate: ≤ 2 × (24 + 3 + 4)·S, or ≤ 2 × (24 + 3 + 24)·S while an ens fetch keeps failing
+ *   attempt:*   only while a bootstrap keeps failing: at most one per space tick, ≤ 144
+ *   A rebuilt catalog that moves a shard's points re-bootstraps that shard's sections once (≤ 5 per shard).
+ *   S = 2 (62 sites): snapshots 206 (≤ 246) + om:cost 62–124 (≤ 204) → typical 268–330; worst with attempts ≤ 594.
+ *   S = 3 (93 sites): snapshots 237 (≤ 297) + om:cost 93–186 (≤ 306) → typical 330–423; worst with attempts ≤ 747.
+ * (scheduled.test.ts recomputes the typical counts from sectionsDue.) A run whose slot the catalog does not use
+ * reads and writes nothing. At most one absent section is bootstrapped per run, so no invocation does two
+ * sections' work (CPU), and the estimated Open-Meteo cost is recorded before the calls, so a run killed mid-way
+ * still counts its spend. Only the space tick (which may bootstrap) reads every section's head; other runs read
+ * only their own section's.
  */
 export async function runScheduled(kv: Kv, deps: Deps, at: Date): Promise<void> {
   const tRun = Date.now();
-  const heads = await Promise.all(SECTIONS.map((s) => kv.getWithMetadata<SnapMeta>(snapKey(s), 'stream')));
+  const active = deps.sections;
+  const headed = at.getUTCMinutes() % 10 === 0 ? active : sectionsDue(at, new Set(active), active).scheduled;
+  if (headed.length === 0) return;
+  const heads = await Promise.all(headed.map((s) => kv.getWithMetadata<SnapMeta>(snapKey(s), 'stream')));
   const headsMs = Date.now() - tRun;
-  const stored = new Map(SECTIONS.map((s, i) => [s, heads[i]!.value]));
-  const metaOf = (s: SectionId) => heads[SECTIONS.indexOf(s)]!.metadata;
-  const { scheduled, bootstrap } = sectionsDue(at, new Set(SECTIONS.filter((s) => stored.get(s) !== null)));
+  const stored = new Map(headed.map((s, i) => [s, heads[i]!.value]));
+  const metaOf = (s: SectionId) => heads[headed.indexOf(s)]!.metadata;
+  // A point shard stored for other points than the catalog's (a rebuilt catalog, or a value from before the hash was
+  // kept) counts as absent: bootstrapped from the next space tick, fetched in full at its own slot (ens without the
+  // "same run" skip), and its old entries are never kept, so no batch for the old points survives a failed fetch.
+  const hashOf = (s: SectionId) => (s === 'space' ? null : sitesHash(shardPoints(deps.points, sectionInfo(s).shard)));
+  const usable = (s: SectionId) => {
+    const m = metaOf(s);
+    return stored.get(s) !== null && (hashOf(s) === null || (m?.v === 1 && m.p === hashOf(s)));
+  };
+  const { scheduled, bootstrap } = sectionsDue(at, new Set(headed.filter(usable)), active);
   const due = [...scheduled];
   for (const s of bootstrap) {
     if ((await kv.get(attemptKey(s))) !== null) continue;
@@ -209,7 +252,7 @@ export async function runScheduled(kv: Kv, deps: Deps, at: Date): Promise<void> 
     written = rounded;
   };
 
-  for (const s of SECTIONS) {
+  for (const s of headed) {
     const stream = stored.get(s)!;
     if (!due.includes(s)) {
       await stream?.cancel();
@@ -217,8 +260,9 @@ export async function runScheduled(kv: Kv, deps: Deps, at: Date): Promise<void> 
     }
     const t0 = Date.now();
     let parsed: Promise<RawSnapshot | null> | undefined;
+    const keep = usable(s);
     const prev = () =>
-      (parsed ??= stream
+      (parsed ??= stream && keep
         ? new Response(stream)
             .arrayBuffer()
             .then((b) => readStored(new Uint8Array(b), s))
@@ -233,15 +277,15 @@ export async function runScheduled(kv: Kv, deps: Deps, at: Date): Promise<void> 
     };
     try {
       const m = metaOf(s);
-      const { snapshot, runCost, skipped } = await runSection(s, at, prev, spent, deps, reserve, { exists: stream !== null, run: m?.v === 1 ? m.r : undefined });
+      const { snapshot, runCost, skipped } = await runSection(s, at, prev, spent, deps, reserve, { exists: keep, run: m?.v === 1 ? m.r : undefined });
       spent += runCost;
       counted = true;
       if (!snapshot) {
         deps.log(JSON.stringify({ section: s, wallMs: Date.now() - t0, skipped })); // no new ensemble run: nothing written
       } else {
         const body = encodeSnapshot(snapshot); // bodies copied as bytes: never decoded, escaped or parsed
-        const run = s === 'ens' ? runInit(snapshot.entries.find((e) => e.key === ENSEMBLE_META_KEY)) : null;
-        await kv.put(snapKey(s), body, { metadata: buildMeta(snapshot, run) });
+        const run = sectionInfo(s).kind === 'ens' ? runInit(snapshot.entries.find((e) => e.key === ENSEMBLE_META_KEY)) : null;
+        await kv.put(snapKey(s), body, { metadata: buildMeta(snapshot, run, hashOf(s)) });
         deps.log(
           JSON.stringify({ section: s, wallMs: Date.now() - t0, entries: snapshot.entries.length, bytes: body.byteLength, failures: snapshot.failures.length, omCost: runCost }),
         );

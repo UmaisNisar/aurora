@@ -2,8 +2,7 @@
 // The /v1 API is mocked from the recorded capture (live-fixture.ts); time is set with page.clock.
 // No fixed sleeps: every wait is on a locator or expect.poll.
 import { expect, test, type Page } from '@playwright/test';
-import { SECTION_IDS } from '../../../packages/bundle/src/snapshot.ts';
-import { CAPTURE_NEWEST } from './live-fixture.ts';
+import { CAPTURE_NEWEST, CAPTURE_SECTIONS } from './live-fixture.ts';
 import { RECORDED, banner, grabber, indexEntry, isolate, mockLive, seed, sheet } from './helpers.ts';
 
 const at = (minutesAfterCapture: number) => new Date(Date.parse(CAPTURE_NEWEST) + minutesAfterCapture * 60_000);
@@ -61,7 +60,7 @@ test('the server answers 503 for every section: recorded data with a "Live unava
   await page.goto('/');
   await expect(banner(page)).toContainText(`Live unavailable · ${indexEntry(RECORDED).label}`);
   await expect(pillDetail(page)).not.toContainText('Live');
-  expect(asked.sort()).toEqual(SECTION_IDS.map((s) => `/v1/snapshot/${s} 503`).sort());
+  expect(asked.sort()).toEqual(CAPTURE_SECTIONS.map((s) => `/v1/snapshot/${s} 503`).sort());
 });
 
 /** Live at capture + 10 min with a running clock; then space stops answering while the other sections still do. */

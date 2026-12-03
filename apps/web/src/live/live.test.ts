@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildLive, encodeSnapshot, SECTION_IDS, SNAPSHOT_CONTENT_TYPE, toRawSnapshot, type KpHistoryFile, type SectionId, type SiteCatalog, type Snapshot } from '@aurora/bundle';
-import { captureSnapshot, CAPTURE_NEWEST } from '../../e2e/live-fixture.ts';
+import { ALL_SECTION_IDS, buildLive, encodeSnapshot, SNAPSHOT_CONTENT_TYPE, toRawSnapshot, type KpHistoryFile, type SectionId, type SiteCatalog, type Snapshot } from '@aurora/bundle';
+import { captureCatalog, captureSnapshot, CAPTURE_NEWEST, CAPTURE_SECTIONS } from '../../e2e/live-fixture.ts';
 import { validateBundle } from '../data/validate.ts';
 import { DEFAULT_PREFS, parsePrefs, toTripPrefs } from '../prefs/prefs.ts';
 import { haversineKm, type Bundle } from '@aurora/core';
@@ -42,16 +42,17 @@ describe('the engine clock for live data', () => {
 describe('revalidation schedule', () => {
   const t0 = 1_000_000_000;
   it('asks for everything first, and nothing while the page is hidden', () => {
-    expect(dueSections(neverChecked(), t0, true)).toEqual(['space', 'sky', 'ens', 'clim1', 'clim2', 'clim3']);
+    expect(dueSections(neverChecked(), t0, true)).toEqual([...ALL_SECTION_IDS]); // the live worker keeps the catalog's own
     expect(dueSections(neverChecked(), t0, false)).toEqual([]);
   });
-  it('space every 5 min, sky and ens every 30 min, each clim year every 6 h', () => {
-    const last = { space: t0, sky: t0, ens: t0, clim1: t0, clim2: t0, clim3: t0 };
+  it('space every 5 min, every sky and ens shard every 30 min, each clim year and shard every 6 h', () => {
+    const last = Object.fromEntries(ALL_SECTION_IDS.map((s) => [s, t0])) as ReturnType<typeof neverChecked>;
     expect(dueSections(last, t0 + 5 * MIN - 1, true)).toEqual([]);
     expect(dueSections(last, t0 + 5 * MIN, true)).toEqual(['space']);
-    expect(dueSections(last, t0 + 30 * MIN, true)).toEqual(['space', 'sky', 'ens']);
+    expect(dueSections(last, t0 + 30 * MIN, true)).toEqual(['space', 'sky', 'sky2', 'sky3', 'ens', 'ens2', 'ens3']);
     expect(REVALIDATE_MS.clim1).toBe(6 * 60 * MIN);
-    expect(dueSections(last, t0 + REVALIDATE_MS.clim1, true)).toEqual([...SECTION_IDS]);
+    expect(REVALIDATE_MS.clim3c).toBe(REVALIDATE_MS.clim1);
+    expect(dueSections(last, t0 + REVALIDATE_MS.clim1, true)).toEqual([...ALL_SECTION_IDS]);
   });
 });
 
@@ -153,7 +154,7 @@ describe('a section the server does not have (404)', () => {
 
   it('the real builder discloses the missing section and adds no climatology for it', () => {
     const bundles = new URL('../../../../data/bundles/', import.meta.url);
-    const sites = JSON.parse(readFileSync(new URL('sites.json', bundles), 'utf8')) as SiteCatalog;
+    const sites: SiteCatalog = captureCatalog();
     const kp = JSON.parse(readFileSync(new URL('kp-history.json', bundles), 'utf8')) as KpHistoryFile;
     const bundle = buildLive([captureSnapshot('space'), captureSnapshot('sky'), captureSnapshot('ens')], sites, kp, '2026-11-30T03:10:00Z');
     expect(bundle.mode).toBe('live');
@@ -208,6 +209,18 @@ describe('offline fallback and "can\'t update"', () => {
     srv.answer.sky = () => new Response(null, { status: 404 });
     srv.answer.clim1 = () => new Response(null, { status: 500 });
     expect((await sync.refresh(['sky', 'clim1'])).notUpdating).toBe(false);
+  });
+  it('every sky and ens shard is a live input: one shard failing is enough; a failing climatology shard is not', async () => {
+    const srv = fakeServer();
+    const sync = new LiveSync(srv.fetchFn);
+    srv.answer.sky = srv.serve(snap('sky', '2026-11-30T03:00:00Z'), '"k"');
+    srv.answer.ens2 = srv.serve(snap('ens2', '2026-11-30T03:00:00Z'), '"e2"');
+    srv.answer.clim1b = () => new Response(null, { status: 500 });
+    expect((await sync.refresh(['sky', 'ens2', 'clim1b'])).notUpdating).toBe(false);
+    srv.answer.ens2 = () => new Response(null, { status: 503 });
+    const r = await sync.refresh(['sky', 'ens2']);
+    expect(r).toMatchObject({ notUpdating: true, outcomes: { sky: 'same', ens2: 'failed' } });
+    expect(sync.snapshots().map((s) => s.section).sort()).toEqual(['ens2', 'sky']); // the last good ens2 is kept, never replaced by sky's
   });
   it('the ensemble is a live input too: it failing alone means not updating', async () => {
     const srv = fakeServer();
@@ -292,8 +305,8 @@ describe('road drive times: off by default, only a ~5 km grid point leaves the d
 });
 
 it('the fixture matches the capture it claims to be', () => {
-  expect(newestRetrievedAt(SECTION_IDS.map((s) => captureSnapshot(s)))).toBe(CAPTURE_NEWEST);
-  expect(SECTION_IDS.map((s) => captureSnapshot(s).entries.length)).toEqual([5, 5, 2, 1, 1, 1]); // every captured key the builder reads, once
+  expect(newestRetrievedAt(CAPTURE_SECTIONS.map((s) => captureSnapshot(s)))).toBe(CAPTURE_NEWEST);
+  expect(CAPTURE_SECTIONS.map((s) => captureSnapshot(s).entries.length)).toEqual([5, 5, 2, 1, 1, 1]); // every captured key the builder reads, once
 });
 
 describe('routed drive minutes reach the engine (opt-in answer only)', () => {
@@ -348,9 +361,9 @@ describe('"data from" shows the stalest live input, not the freshest', () => {
   });
   it('on a real live build: the oldest space/sky response, while the engine clock uses the newest', () => {
     const bundles = new URL('../../../../data/bundles/', import.meta.url);
-    const sites = JSON.parse(readFileSync(new URL('sites.json', bundles), 'utf8')) as SiteCatalog;
+    const sites: SiteCatalog = captureCatalog();
     const kp = JSON.parse(readFileSync(new URL('kp-history.json', bundles), 'utf8')) as KpHistoryFile;
-    const snaps = SECTION_IDS.map((s) => captureSnapshot(s));
+    const snaps = CAPTURE_SECTIONS.map((s) => captureSnapshot(s));
     const bundle = buildLive(snaps, sites, kp, '2026-11-30T03:10:00Z');
     expect(liveDataFrom(bundle)).toBe('2026-11-30T03:00:48Z');
     expect(newestRetrievedAt(snaps)).toBe('2026-11-30T03:01:26Z'); // ERA5 climatology, deliberately not shown

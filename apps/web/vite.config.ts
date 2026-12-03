@@ -70,6 +70,8 @@ function serviceWorkerPlugin(): Plugin {
         hash.update(name).update(out.type === 'chunk' ? out.code : out.source);
       }
       for (const name of publicFiles(PUBLIC_DIR)) {
+        // public/data (candidate tiles, megabytes) is data, not shell: the worker serves it network-first.
+        if (name.startsWith('data/')) continue;
         files.push(`/${name}`);
         hash.update(name).update(readFileSync(path.join(PUBLIC_DIR, name)));
       }

@@ -1,0 +1,9 @@
+# Destination pipeline (Python 3.14). Binary wheels for all but aacgmv2, which builds from source like pipelines/aacgm.
+osmium==4.3.2
+shapely==2.2.0
+pyogrio==0.13.0
+rasterio==1.5.2
+h5py==3.16.0
+numpy==2.5.5
+aacgmv2==2.7.1
+pytest==9.2.0

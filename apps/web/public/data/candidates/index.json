@@ -1,0 +1,493 @@
+{
+ "schema": 1,
+ "version": "cand-2026-12-01-0a038e5c",
+ "siteSetVersion": "sites-2026-12-01-2be12107",
+ "generatedAt": "2026-12-03T11:36:38Z",
+ "tileDeg": 2,
+ "licence": "Candidate stops: derived from OpenStreetMap data (c) OpenStreetMap contributors. This candidate database is made available under the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/. Source data: https://www.openstreetmap.org/copyright",
+ "attribution": [
+  "(c) OpenStreetMap contributors",
+  "Contains information licensed under the Open Government Licence - Canada (CPCAD; Places administered by Parks Canada).",
+  "Contains information licensed under the Open Government Licence - Ontario (Provincial Park Regulated)."
+ ],
+ "fields": {
+  "id": "OSM object (type/id)",
+  "site": "forecast-site id whose forecast this stop uses",
+  "dSite": "km to that site",
+  "rank": "order inside the site's cluster, 1 = marker",
+  "access": "AccessStatus",
+  "closed": "likely closed at night",
+  "reason": "why this label",
+  "area": "protected area it lies in",
+  "waterN": "water-to-north fraction 0-1",
+  "src": "OpenStreetMap source",
+  "curated": "hand-checked seed site"
+ },
+ "darkness": "not yet measured (bortleEst null)",
+ "counts": {
+  "raw": 98977,
+  "inRegion": 97349,
+  "afterExcludes": 37159,
+  "excluded": {
+   "access=customers": 24427,
+   "access=delivery": 3,
+   "access=no": 64,
+   "access=private": 31112,
+   "inside a private or military area": 268,
+   "on an island with no mapped parking": 88,
+   "on the water (ice in winter)": 13,
+   "parking=lane": 110,
+   "parking=multi-storey (no open sky)": 540,
+   "parking=street_side": 2047,
+   "parking=underground (no open sky)": 1518
+  },
+  "protectedPolygons": {
+   "ontarioParks": 200,
+   "parksCanada": 7,
+   "cpcadOntario": 2872,
+   "osmNamed": 409
+  },
+  "afterMerge": 16821,
+  "pipelineSites": 31,
+  "minPipelineSpacingKm": 35.3,
+  "farFromSites": 11673,
+  "shiftedSites": [],
+  "reusedSlots": [
+   {
+    "slot": 33,
+    "was": "on-0036",
+    "now": "on-0065"
+   },
+   {
+    "slot": 48,
+    "was": "on-0051",
+    "now": "on-0066"
+   },
+   {
+    "slot": 49,
+    "was": "on-0052",
+    "now": "on-0067"
+   },
+   {
+    "slot": 60,
+    "was": "on-0063",
+    "now": "on-0068"
+   }
+  ],
+  "candidates": 5148,
+  "byLabel": {
+   "check-park-rules": 216,
+   "likely-closed": 792,
+   "permit-required": 32,
+   "public-parking-hours-unknown": 291,
+   "unknown": 3815,
+   "verified-night-access": 2
+  }
+ },
+ "tiles": [
+  {
+   "tile": "40_-84",
+   "file": "40_-84.json",
+   "bbox": [
+    -84,
+    40,
+    -82,
+    42
+   ],
+   "count": 40
+  },
+  {
+   "tile": "42_-78",
+   "file": "42_-78.json",
+   "bbox": [
+    -78,
+    42,
+    -76,
+    44
+   ],
+   "count": 76
+  },
+  {
+   "tile": "42_-80",
+   "file": "42_-80.json",
+   "bbox": [
+    -80,
+    42,
+    -78,
+    44
+   ],
+   "count": 529
+  },
+  {
+   "tile": "42_-82",
+   "file": "42_-82.json",
+   "bbox": [
+    -82,
+    42,
+    -80,
+    44
+   ],
+   "count": 758
+  },
+  {
+   "tile": "42_-84",
+   "file": "42_-84.json",
+   "bbox": [
+    -84,
+    42,
+    -82,
+    44
+   ],
+   "count": 101
+  },
+  {
+   "tile": "44_-76",
+   "file": "44_-76.json",
+   "bbox": [
+    -76,
+    44,
+    -74,
+    46
+   ],
+   "count": 451
+  },
+  {
+   "tile": "44_-78",
+   "file": "44_-78.json",
+   "bbox": [
+    -78,
+    44,
+    -76,
+    46
+   ],
+   "count": 681
+  },
+  {
+   "tile": "44_-80",
+   "file": "44_-80.json",
+   "bbox": [
+    -80,
+    44,
+    -78,
+    46
+   ],
+   "count": 1218
+  },
+  {
+   "tile": "44_-82",
+   "file": "44_-82.json",
+   "bbox": [
+    -82,
+    44,
+    -80,
+    46
+   ],
+   "count": 686
+  },
+  {
+   "tile": "44_-84",
+   "file": "44_-84.json",
+   "bbox": [
+    -84,
+    44,
+    -82,
+    46
+   ],
+   "count": 72
+  },
+  {
+   "tile": "46_-78",
+   "file": "46_-78.json",
+   "bbox": [
+    -78,
+    46,
+    -76,
+    48
+   ],
+   "count": 40
+  },
+  {
+   "tile": "46_-80",
+   "file": "46_-80.json",
+   "bbox": [
+    -80,
+    46,
+    -78,
+    48
+   ],
+   "count": 192
+  },
+  {
+   "tile": "46_-82",
+   "file": "46_-82.json",
+   "bbox": [
+    -82,
+    46,
+    -80,
+    48
+   ],
+   "count": 302
+  },
+  {
+   "tile": "46_-84",
+   "file": "46_-84.json",
+   "bbox": [
+    -84,
+    46,
+    -82,
+    48
+   ],
+   "count": 2
+  }
+ ],
+ "sites": {
+  "on-0001": {
+   "marker": "way/316686008",
+   "count": 137
+  },
+  "on-0002": {
+   "marker": "way/430803060",
+   "count": 372
+  },
+  "on-0003": {
+   "marker": "node/916245839",
+   "count": 142
+  },
+  "on-0004": {
+   "marker": "way/1541118848",
+   "count": 138
+  },
+  "on-0005": {
+   "marker": "way/1338012292",
+   "count": 90
+  },
+  "on-0006": {
+   "marker": "way/1543131872",
+   "count": 47
+  },
+  "on-0007": {
+   "marker": "way/450087646",
+   "count": 18
+  },
+  "on-0008": {
+   "marker": "way/1551893829",
+   "count": 27
+  },
+  "on-0011": {
+   "marker": "way/603684536",
+   "count": 80
+  },
+  "on-0012": {
+   "marker": "way/964166459",
+   "count": 134
+  },
+  "on-0013": {
+   "marker": "way/515410646",
+   "count": 134
+  },
+  "on-0014": {
+   "marker": "way/356687550",
+   "count": 100
+  },
+  "on-0015": {
+   "marker": "node/7700769660",
+   "count": 41
+  },
+  "on-0016": {
+   "marker": "way/468066184",
+   "count": 33
+  },
+  "on-0017": {
+   "marker": "way/927821059",
+   "count": 30
+  },
+  "on-0018": {
+   "marker": "way/974418302",
+   "count": 20
+  },
+  "on-0019": {
+   "marker": "way/89384731",
+   "count": 210
+  },
+  "on-0020": {
+   "marker": "way/1417648246",
+   "count": 55
+  },
+  "on-0021": {
+   "marker": "node/1390370546",
+   "count": 31
+  },
+  "on-0022": {
+   "marker": "way/1348391973",
+   "count": 116
+  },
+  "on-0023": {
+   "marker": "node/11756349701",
+   "count": 29
+  },
+  "on-0024": {
+   "marker": "node/884712769",
+   "count": 75
+  },
+  "on-0025": {
+   "marker": "node/2970936610",
+   "count": 84
+  },
+  "on-0026": {
+   "marker": "way/1567797078",
+   "count": 52
+  },
+  "on-0027": {
+   "marker": "node/11735204505",
+   "count": 28
+  },
+  "on-0028": {
+   "marker": "node/720444194",
+   "count": 24
+  },
+  "on-0029": {
+   "marker": "way/786313475",
+   "count": 97
+  },
+  "on-0030": {
+   "marker": "node/4922958074",
+   "count": 293
+  },
+  "on-0031": {
+   "marker": "way/1517731983",
+   "count": 199
+  },
+  "on-0032": {
+   "marker": "node/1340673541",
+   "count": 94
+  },
+  "on-0033": {
+   "marker": "way/285766157",
+   "count": 73
+  },
+  "on-0034": {
+   "marker": "way/977910179",
+   "count": 40
+  },
+  "on-0035": {
+   "marker": "way/1289228962",
+   "count": 79
+  },
+  "on-0037": {
+   "marker": "way/733568727",
+   "count": 169
+  },
+  "on-0038": {
+   "marker": "node/10170133204",
+   "count": 24
+  },
+  "on-0039": {
+   "marker": "node/9892497159",
+   "count": 76
+  },
+  "on-0040": {
+   "marker": "way/782145246",
+   "count": 329
+  },
+  "on-0041": {
+   "marker": "way/961122907",
+   "count": 36
+  },
+  "on-0042": {
+   "marker": "way/1442151565",
+   "count": 49
+  },
+  "on-0043": {
+   "marker": "node/13098492186",
+   "count": 96
+  },
+  "on-0044": {
+   "marker": "way/1301609351",
+   "count": 45
+  },
+  "on-0045": {
+   "marker": "way/1313996591",
+   "count": 98
+  },
+  "on-0046": {
+   "marker": "way/444946899",
+   "count": 48
+  },
+  "on-0047": {
+   "marker": "way/232586173",
+   "count": 86
+  },
+  "on-0048": {
+   "marker": "way/732472912",
+   "count": 92
+  },
+  "on-0049": {
+   "marker": "node/12053916545",
+   "count": 43
+  },
+  "on-0050": {
+   "marker": "node/7650591127",
+   "count": 11
+  },
+  "on-0053": {
+   "marker": "node/7699880253",
+   "count": 10
+  },
+  "on-0054": {
+   "marker": "way/1302627476",
+   "count": 41
+  },
+  "on-0055": {
+   "marker": "node/8635248623",
+   "count": 20
+  },
+  "on-0056": {
+   "marker": "node/1290707437",
+   "count": 117
+  },
+  "on-0057": {
+   "marker": "way/977873268",
+   "count": 29
+  },
+  "on-0058": {
+   "marker": "way/1069093861",
+   "count": 27
+  },
+  "on-0059": {
+   "marker": "node/8828724627",
+   "count": 111
+  },
+  "on-0060": {
+   "marker": "node/9193435490",
+   "count": 38
+  },
+  "on-0061": {
+   "marker": "node/1292498026",
+   "count": 32
+  },
+  "on-0062": {
+   "marker": "way/464186138",
+   "count": 62
+  },
+  "on-0064": {
+   "marker": "node/14339449404",
+   "count": 12
+  },
+  "on-0065": {
+   "marker": "way/635030618",
+   "count": 205
+  },
+  "on-0066": {
+   "marker": "way/810891495",
+   "count": 38
+  },
+  "on-0067": {
+   "marker": "node/498151911",
+   "count": 37
+  },
+  "on-0068": {
+   "marker": "way/361761911",
+   "count": 45
+  }
+ }
+}

@@ -2,7 +2,9 @@
 // 10 ms CPU of Workers Free); the cron stores provider responses verbatim and the phone builds the bundle.
 // Contract: packages/bundle/src/snapshot.ts.
 import { pointsFor, sectionRequests } from '../../../packages/bundle/src/requests.ts';
-import seed from '../../../data/sites/seed-sites.json';
+import { sectionIdsFor } from '../../../packages/bundle/src/snapshot.ts';
+// The live catalog (validated by `npm run bundles`, which writes the same sites to the phone's sites.json).
+import catalog from '../../../data/sites/forecast-sites.json';
 import { createApp } from './app.ts';
 import { runScheduled } from './scheduled.ts';
 import type { Bindings, Deps } from './types.ts';
@@ -12,9 +14,11 @@ interface WorkerEnv {
   ORS_API_KEY?: string;
 }
 
+const points = pointsFor(catalog.sites);
 const deps: Deps = {
   sectionRequests,
-  points: pointsFor(seed.sites),
+  points,
+  sections: sectionIdsFor(points.length),
   fetch: (input, init) => fetch(input, init),
   now: () => new Date(),
   log: (line) => console.log(line),

@@ -10,6 +10,9 @@
  *   or the server errors, marked with X-Aurora-Fallback so the app says "Offline". 304s pass through.
  * - Other /v1 routes are never cached or touched: GET /v1/status, and POST /v1/drive-times (non-GET
  *   requests are skipped first thing in the fetch handler).
+ * - /data/candidates/*: candidate-stop tiles (static OSM-derived data, no forecast in them). Network-first
+ *   in their own cache, the cached copy only when the network fails; after each successful index.json,
+ *   cached tiles the index no longer lists are deleted. They are never precached with the shell.
  * - OpenFreeMap tiles, TileJSON and glyphs: stale-while-revalidate, capped at TILE_MAX entries,
  *   least recently used first out.
  * Nothing here sends anything anywhere; it only caches what the app already requests.
@@ -22,6 +25,8 @@ const LIVE_CACHE = 'aurora-live-v1';
 /** Inputs for building live bundles; the index never lists them, so pruning must keep them. */
 const STATIC_DATA = ['/data/bundles/sites.json', '/data/bundles/kp-history.json'];
 const TILE_CACHE = 'aurora-tiles-v1';
+const CAND_CACHE = 'aurora-cand-v1';
+const CAND_INDEX = '/data/candidates/index.json';
 const TILE_HOST = 'tiles.openfreemap.org';
 const TILE_MAX = 300;
 
@@ -35,7 +40,7 @@ sw.addEventListener('install', (event) => {
 sw.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('aurora-shell-') && k !== SHELL_CACHE) || (k.startsWith('aurora-data-') && k !== DATA_CACHE) || (k.startsWith('aurora-live-') && k !== LIVE_CACHE)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('aurora-shell-') && k !== SHELL_CACHE) || (k.startsWith('aurora-data-') && k !== DATA_CACHE) || (k.startsWith('aurora-live-') && k !== LIVE_CACHE) || (k.startsWith('aurora-cand-') && k !== CAND_CACHE)).map((k) => caches.delete(k))))
       .then(() => sw.clients.claim()),
   );
 });
@@ -49,6 +54,7 @@ sw.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/v1/snapshot/')) return event.respondWith(snapshotFirst(req, url.pathname));
   if (url.pathname.startsWith('/v1/')) return; // status and drive times: always the network, never cached
   if (url.pathname.startsWith('/data/bundles/')) return event.respondWith(networkFirst(req));
+  if (url.pathname.startsWith('/data/candidates/')) return event.respondWith(networkFirst(req, CAND_CACHE));
   if (req.mode === 'navigate') return event.respondWith(fromShell('/index.html', req));
   if (SHELL.includes(url.pathname)) return event.respondWith(fromShell(url.pathname, req));
 });
@@ -67,13 +73,15 @@ const cacheableJson = (res) => res.ok && !res.redirected && res.type === 'basic'
 // Snapshots are served as text/plain (framed) or JSON (legacy); the page tells them apart by their bytes.
 const cacheableSnapshot = (res) => res.ok && !res.redirected && res.type === 'basic';
 
-async function networkFirst(req) {
-  const cache = await caches.open(DATA_CACHE);
+async function networkFirst(req, cacheName = DATA_CACHE) {
+  const cache = await caches.open(cacheName);
   try {
     const res = await fetch(req);
     if (cacheableJson(res)) {
       await cache.put(req, res.clone());
-      if (new URL(req.url).pathname === INDEX_PATH) await pruneData(cache, res.clone());
+      const path = new URL(req.url).pathname;
+      if (path === INDEX_PATH) await pruneData(cache, res.clone());
+      if (path === CAND_INDEX) await pruneCandidates(cache, res.clone());
     }
     return res;
   } catch (err) {
@@ -121,6 +129,24 @@ async function pruneData(cache, indexRes) {
   await Promise.all(keys.filter((k) => {
     const path = new URL(k.url).pathname;
     return path !== INDEX_PATH && !STATIC_DATA.includes(path) && !files.has(path);
+  }).map((k) => cache.delete(k)));
+}
+
+/** Deletes cached candidate tiles that the latest candidate index no longer lists. A bad index prunes nothing. */
+async function pruneCandidates(cache, indexRes) {
+  let files;
+  try {
+    const idx = await indexRes.json();
+    if (!idx || !Array.isArray(idx.tiles)) return;
+    files = new Set(idx.tiles.map((t) => (t && typeof t.file === 'string' ? `/data/candidates/${t.file}` : null)).filter(Boolean));
+  } catch {
+    return;
+  }
+  if (files.size === 0) return;
+  const keys = await cache.keys();
+  await Promise.all(keys.filter((k) => {
+    const path = new URL(k.url).pathname;
+    return path !== CAND_INDEX && !files.has(path);
   }).map((k) => cache.delete(k)));
 }
 

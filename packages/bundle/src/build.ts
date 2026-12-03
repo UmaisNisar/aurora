@@ -11,15 +11,36 @@ import { BLOCK_MS, DAY, HOUR, SLOT_MS, alignToBlocks, hourlyToSlots, isoZ, makeG
 import { decodeKpHistory, type KpHistory, type KpHistoryFile } from './kp-history.ts';
 import { pointsFor, type Point } from './requests.ts';
 import { bundleSchema, type SeedSite } from './schema.ts';
-import { SECTION_IDS, type SectionId, type Snapshot } from './snapshot.ts';
+import { SHARD_SIZE, sectionIdsFor, sectionInfo, shardCount, shardPoints, type SectionId, type Snapshot } from './snapshot.ts';
 import { SnapshotSource, type RawSource } from './source.ts';
 
-/** The seed sites a bundle is built for (data/sites/seed-sites.json + where the OSM data came from). */
+/**
+ * The forecast sites a bundle is built for: the frozen seed catalog (data/sites/seed-sites.json) for recorded and
+ * replay bundles, the live catalog (data/sites/forecast-sites.json, served as sites.json) for live ones.
+ */
 export interface SiteCatalog {
   generatedAt: string;
+  /** The live catalog's version id; absent for the seed catalog. */
+  siteSetVersion?: string;
+  /**
+   * The live catalog's input datasets (forecast-sites.json `sources`, one of them `osm`). Absent for the seed
+   * catalog, whose sites were hand-picked from the Overpass capture in `osm`.
+   */
+  sources?: CatalogSource[];
   /** The Overpass response the sites were selected from; null if unknown. */
   osm: { url: string; retrievedAt: string } | null;
   sites: SeedSite[];
+}
+
+export interface CatalogSource {
+  /** `osm`, `cpcad`, `ontario-parks`, `parks-canada`, … */
+  name: string;
+  title: string;
+  url: string;
+  retrievedAt: string;
+  licence: string;
+  /** OSM: the extract's replication timestamp (the data's own "as of" time). */
+  dataTimestamp?: string;
 }
 
 // ─── Small helpers ───────────────────────────────────────────────────────────────────────────
@@ -29,16 +50,16 @@ type Parsed<T> = { ok: true; value: T; provenance: SourceProvenance } | { ok: fa
 class Ctx {
   provenance: Provenance[] = [];
   disclosure: string[] = [];
-  counts = { actClim: 0, skyClim: 0 };
+  counts = { actClim: 0, skyClim: [] as number[] };
   constructor(readonly src: RawSource, readonly ref: string, readonly g: Grid, readonly points: Point[], readonly kp: KpHistory, readonly catalog: SiteCatalog) {}
   prov(id: string, component: ComponentName, origin: DataOrigin, sp: SourceProvenance, extra: Partial<Provenance> = {}): string {
     this.provenance.push({ ...sp, ...extra, id, component, origin });
     return id;
   }
   /** Parse a saved response; on failure record why in the disclosure and return null. */
-  need<T>(key: string, parse: (raw: RawResponse) => Parsed<T>, what: string) {
-    const raw = this.src.load(key);
-    const r: Parsed<T> = raw ? parse(raw) : { ok: false, reason: this.src.missingReason?.(key) ?? 'not captured' };
+  need<T>(key: string, parse: (raw: RawResponse) => Parsed<T>, what: string, src: RawSource = this.src) {
+    const raw = src.load(key);
+    const r: Parsed<T> = raw ? parse(raw) : { ok: false, reason: src.missingReason?.(key) ?? 'not captured' };
     if (!r.ok) this.disclosure.push(`Missing: ${what} (${r.reason}).`);
     return r.ok ? r : null;
   }
@@ -59,9 +80,23 @@ function capturedPoints(src: RawSource, catalog: SiteCatalog): Point[] {
   return pts;
 }
 
+/**
+ * One point shard's Open-Meteo responses: the sites in `points` read their sky only from `src`, so a missing or
+ * stale shard affects only its own sites. Shard 1 keeps the unsuffixed provenance ids.
+ */
+interface Shard {
+  src: RawSource;
+  points: Point[];
+  /** Provenance id suffix: '' for shard 1, '-2', '-3'. */
+  suffix: string;
+  /** Added to "Missing: …" disclosures when there are several shards. */
+  label: string;
+}
+const wholeCatalog = (ctx: Ctx): Shard => ({ src: ctx.src, points: ctx.points, suffix: '', label: '' });
+
 /** The location in an Open-Meteo batch that belongs to site `id` (batches are saved with their point order). */
-function locFor(ctx: Ctx, locs: OmLocation[] | null, id: string): OmLocation | null {
-  const i = ctx.points.findIndex((p) => p.id === id);
+function locFor(points: readonly Point[], locs: OmLocation[] | null, id: string): OmLocation | null {
+  const i = points.findIndex((p) => p.id === id);
   return i >= 0 && locs ? (locs[i] ?? null) : null;
 }
 const series = (loc: OmLocation, name: string, model?: string) => loc.series[model ? `${name}_${model}` : name] ?? loc.series[name] ?? loc.times.map(() => null);
@@ -100,19 +135,19 @@ function activityClimatology(ctx: Ctx, seedId: string): ActivityScenario[] {
   }));
 }
 
-/** ERA5 cloud for the same nights at every site; returns per-site scenarios. */
-function skyClimatology(ctx: Ctx, seedId: string): Map<string, SkyScenario[]> {
+/** ERA5 cloud for the same nights at every site of the shard; returns per-site scenarios. */
+function skyClimatology(ctx: Ctx, seedId: string, sh: Shard): Map<string, SkyScenario[]> {
   const { g } = ctx;
   const year = new Date(g.slotStart).getUTCFullYear();
   const years = Array.from({ length: SKY_CLIM.yearsBack }, (_, i) => year - SKY_CLIM.yearsBack + i);
   const merged = new Map<string, OmLocation>(); // site id → all years concatenated
   const sps: SourceProvenance[] = [];
   for (const y of years) {
-    const r = ctx.need(`om-clim-era5-${y}`, (raw) => parseOpenMeteo(raw, 'archive (ERA5)'), `ERA5 sky climatology for ${y}`);
+    const r = ctx.need(`om-clim-era5-${y}`, (raw) => parseOpenMeteo(raw, 'archive (ERA5)'), `ERA5 sky climatology for ${y}${sh.label}`, sh.src);
     if (!r) continue;
     sps.push(r.provenance);
-    for (const p of ctx.points) {
-      const loc = locFor(ctx, r.value, p.id);
+    for (const p of sh.points) {
+      const loc = locFor(sh.points, r.value, p.id);
       if (!loc) continue;
       const m = merged.get(p.id) ?? { ...loc, times: [], series: {} };
       m.times.push(...loc.times);
@@ -123,12 +158,15 @@ function skyClimatology(ctx: Ctx, seedId: string): Map<string, SkyScenario[]> {
   const out = new Map<string, SkyScenario[]>();
   const first = merged.values().next().value;
   const sp = sps[0];
-  if (!sp || !first) return out;
+  if (!sp || !first) {
+    ctx.counts.skyClim.push(0);
+    return out;
+  }
   const hasAll = (loc: OmLocation, s: number) => hourlyToSlots(loc.times, loc.series['cloud_cover']!, g.slotStart, SLOTS, s).every((v) => v !== null);
   const analogs = sampleAnalogs({ refMs: g.slotStart, years, window: SKY_CLIM.window, n: SKY_CLIM.n, seed: `${seedId}/sky`, spanMs: SLOTS * SLOT_MS, complete: (s) => [...merged.values()].every((l) => hasAll(l, s)) });
   const span = (k: 'validFrom' | 'validTo' | 'retrievedAt') => sps.map((x) => x[k]).filter((v): v is string => v !== null).sort();
-  ctx.counts.skyClim = analogs.length;
-  const pid = ctx.prov('clim-sky', 'climatology', 'observed', {
+  ctx.counts.skyClim.push(analogs.length);
+  const pid = ctx.prov(`clim-sky${sh.suffix}`, 'climatology', 'observed', {
     ...sp, url: 'https://archive-api.open-meteo.com/v1/archive', validFrom: span('validFrom')[0] ?? null, validTo: span('validTo').at(-1) ?? null, retrievedAt: span('retrievedAt').at(-1) ?? null,
   }, {
     model: 'era5',
@@ -185,7 +223,8 @@ function sitesWith(ctx: Ctx, skyFor: (site: SeedSite) => SkyScenario[], nearestM
   const { osm, generatedAt, sites } = ctx.catalog;
   const mDate = mlatDateFor(sites, ctx.ref, nearestMlat);
   const away = mDate && mDate !== date ? Math.round(Math.abs(Date.parse(`${mDate}T00:00:00Z`) - Date.parse(ctx.ref)) / DAY) : 0;
-  ctx.prov('osm-sites', 'site', 'recorded', {
+  if (ctx.catalog.sources?.length) catalogProvenance(ctx, ctx.catalog.sources);
+  else ctx.prov('osm-sites', 'site', 'recorded', {
     provider: 'OpenStreetMap', product: 'Overpass API (seed sites)', url: osm?.url ?? 'https://overpass-api.de/api/interpreter', retrievedAt: osm?.retrievedAt ?? generatedAt,
     issuedAt: null, validFrom: null, validTo: null, licence: 'ODbL 1.0',
   }, { note: 'Hand-picked mapped stopping places; night-access status per site from official pages where found (see each site).' });
@@ -200,6 +239,28 @@ function sitesWith(ctx: Ctx, skyFor: (site: SeedSite) => SkyScenario[], nearestM
     ? `Magnetic latitude is not computed for ${date} at ${missingMlat} sites; those sites show "Can't tell".`
     : `Magnetic latitude is not computed within ${MLAT_MAX_DAYS} days of ${date} at ${missingMlat} sites; those sites show "Can't tell".`);
   return sites.map(({ mlatByDate, ...s }) => ({ ...s, mlat: mDate === null ? null : (mlatByDate?.[mDate] ?? null), sky: { scenarios: skyFor(s) } }));
+}
+
+/**
+ * The live catalog's sources, one record each (OSM keeps the id `osm-sites`). Says which sites were hand-checked (the
+ * curated seed list) and which were chosen and labelled by rules, so the sources never claim every site was checked.
+ */
+function catalogProvenance(ctx: Ctx, sources: readonly CatalogSource[]): void {
+  const { sites, siteSetVersion } = ctx.catalog;
+  const seed = sites.filter((s) => s.flags.includes('seed-list')).length;
+  const rules = sites.length - seed;
+  const who = `${seed} of the ${sites.length} sites are the hand-picked seed list, with night-access status checked by hand on official pages where found (see each site's checked date). The other ${rules} were selected by the destination pipeline and labelled by rules from OpenStreetMap tags and protected-area boundaries; nobody has checked them by hand (no checked date).`;
+  for (const s of sources) {
+    const osm = s.name === 'osm';
+    ctx.prov(osm ? 'osm-sites' : `sites-${s.name}`, 'site', 'recorded', {
+      provider: osm ? 'OpenStreetMap' : s.title, product: osm ? `${s.title} (forecast sites)` : 'Protected-area boundaries (site access labels)',
+      url: s.url, retrievedAt: s.retrievedAt, issuedAt: osm ? (s.dataTimestamp ?? null) : null, validFrom: null, validTo: null, licence: s.licence,
+    }, {
+      note: osm
+        ? `Forecast-site set ${siteSetVersion ?? 'unversioned'}. ${who}${s.dataTimestamp ? ` OpenStreetMap data as of ${s.dataTimestamp}.` : ''}`
+        : 'Used to tag sites inside protected areas and set their access labels (for example "check this park\'s night rules"), never to upgrade access.',
+    });
+  }
 }
 
 /**
@@ -231,7 +292,7 @@ function assemble(ctx: Ctx, base: Pick<Bundle, 'bundleId' | 'mode' | 'label' | '
 // ─── Current conditions (recorded capture or live snapshots) ─────────────────────────────────
 
 /** Everything after the opening disclosure line; identical for recorded and live apart from origin and wording. */
-function current(ctx: Ctx, origin: 'recorded' | 'live', seedId: string) {
+function current(ctx: Ctx, origin: 'recorded' | 'live', seedId: string, shards: readonly Shard[]) {
   const { g } = ctx;
   const live = origin === 'live';
   const scenarios: ActivityScenario[] = [];
@@ -285,8 +346,26 @@ function current(ctx: Ctx, origin: 'recorded' | 'live', seedId: string) {
   const pAlerts = alerts && ctx.prov('swpc-alerts', 'watch', origin, alerts.provenance);
   const watches = alerts && pAlerts ? watchesFrom(alerts.value, ctx.ref, () => pAlerts) : [];
 
-  // Sky: GEM + GFS deterministic, ECMWF ENS, ERA5 climatology.
-  const meta = (ds: string) => ctx.need(`om-meta-${ds}`, (raw) => parseOpenMeteoMeta(raw, ds), `${ds} run metadata`)?.value ?? null;
+  // Sky: GEM + GFS deterministic, ECMWF ENS, ERA5 climatology, per point shard.
+  const skies = shards.map((sh) => skyShard(ctx, origin, seedId, sh));
+  const members = skies.find((k) => k.members > 0)?.members ?? 0;
+  ctx.disclosure.push(
+    `Sky: GEM and GFS deterministic cloud (total, low, mid, high; GEM has no visibility) and the ${members}-member ECMWF ensemble (total cloud only), all ${live ? 'fetched live (each source lists its own retrieval time)' : 'recorded at capture time'}.`,
+    `Climatology: ${ctx.counts.actClim} past nights of GFZ definitive Kp and ${skyNights(ctx)} past nights of ERA5 cloud per site, observed history from earlier years used as a baseline, not a forecast.`,
+    'Light pollution is not assessed yet (bortleEst is empty for every site).',
+  );
+  const bySite = new Map(skies.flatMap((k) => [...k.bySite]));
+  const sites = sitesWith(ctx, (site) => bySite.get(site.id) ?? [], live);
+  return { activity: { scenarios, observedRecent }, watches, sites };
+}
+
+/** ERA5 nights per site; "30 or 12" when shards differ (one shard's file missing). */
+const skyNights = (ctx: Ctx) => [...new Set(ctx.counts.skyClim)].join(' or ') || '0';
+
+/** One shard's sky scenarios per site, read only from that shard's responses. */
+function skyShard(ctx: Ctx, origin: 'recorded' | 'live', seedId: string, sh: Shard) {
+  const need = <T>(key: string, parse: (raw: RawResponse) => Parsed<T>, what: string) => ctx.need(key, parse, `${what}${sh.label}`, sh.src);
+  const meta = (ds: string) => need(`om-meta-${ds}`, (raw) => parseOpenMeteoMeta(raw, ds), `${ds} run metadata`)?.value ?? null;
   // A run initialised after the data was retrieved cannot be the run in that data (metadata fetched later
   // than the data it labels): the issue time is then unknown, and the engine ages the data from retrievedAt.
   const runOf = (dsets: string[], dataRetrievedAt: string | null) => {
@@ -296,33 +375,29 @@ function current(ctx: Ctx, origin: 'recorded' | 'live', seedId: string) {
     const issuedAt = ms.every((m) => m !== null) && !newer ? inits[0]! : null;
     return { issuedAt, ...(issuedAt ? { issuedAtBasis: 'stated' as const } : {}), note: `Run times from Open-Meteo metadata: ${ms.map((m, i) => `${dsets[i]} ${m?.initialisedAt ?? 'unknown'}`).join(', ')}. issuedAt is the older of these (the seamless series blends them).${newer ? ' Run metadata is newer than this data; issue time unknown.' : ''}` };
   };
-  const fc = ctx.need('om-forecast', (raw) => parseOpenMeteo(raw, 'forecast'), 'GEM/GFS cloud forecast');
-  const ens = ctx.need('om-ensemble', (raw) => parseOpenMeteo(raw, 'ensemble'), 'ECMWF ensemble cloud');
+  const fc = need('om-forecast', (raw) => parseOpenMeteo(raw, 'forecast'), 'GEM/GFS cloud forecast');
+  const ens = need('om-ensemble', (raw) => parseOpenMeteo(raw, 'ensemble'), 'ECMWF ensemble cloud');
   // GEM: HRDPS (48 h) covers the whole 36-h window; Open-Meteo's cmc_gem_gdps metadata was stale (May 2026) at capture.
-  const pGem = fc && ctx.prov('om-gem', 'sky', origin, fc.provenance, { model: 'gem_seamless', ...runOf(['cmc_gem_hrdps'], fc.provenance.retrievedAt) });
-  const pGfs = fc && ctx.prov('om-gfs', 'sky', origin, fc.provenance, { model: 'gfs_seamless', ...runOf(['ncep_hrrr_conus', 'ncep_gfs013'], fc.provenance.retrievedAt) });
+  const pGem = fc && ctx.prov(`om-gem${sh.suffix}`, 'sky', origin, fc.provenance, { model: 'gem_seamless', ...runOf(['cmc_gem_hrdps'], fc.provenance.retrievedAt) });
+  const pGfs = fc && ctx.prov(`om-gfs${sh.suffix}`, 'sky', origin, fc.provenance, { model: 'gfs_seamless', ...runOf(['ncep_hrrr_conus', 'ncep_gfs013'], fc.provenance.retrievedAt) });
   const ensRun = runOf(['ecmwf_ifs025_ensemble'], ens?.provenance.retrievedAt ?? null);
-  const pEns = ens && ctx.prov('om-ens', 'sky', origin, ens.provenance, { model: 'ecmwf_ifs025_ensemble', ...ensRun, note: `${ensRun.note} Total cloud only (no layers or visibility).` });
-  const clim = skyClimatology(ctx, seedId);
-  ctx.disclosure.push(
-    `Sky: GEM and GFS deterministic cloud (total, low, mid, high; GEM has no visibility) and the ${ens?.value[0] ? Object.keys(ens.value[0].series).filter((k) => k.startsWith('cloud_cover')).length : 0}-member ECMWF ensemble (total cloud only), all ${live ? 'fetched live (each source lists its own retrieval time)' : 'recorded at capture time'}.`,
-    `Climatology: ${ctx.counts.actClim} past nights of GFZ definitive Kp and ${ctx.counts.skyClim} past nights of ERA5 cloud per site, observed history from earlier years used as a baseline, not a forecast.`,
-    'Light pollution is not assessed yet (bortleEst is empty for every site).',
-  );
-  const sites = sitesWith(ctx, (site) => {
+  const pEns = ens && ctx.prov(`om-ens${sh.suffix}`, 'sky', origin, ens.provenance, { model: 'ecmwf_ifs025_ensemble', ...ensRun, note: `${ensRun.note} Total cloud only (no layers or visibility).` });
+  const clim = skyClimatology(ctx, seedId, sh);
+  const bySite = new Map(sh.points.map(({ id }) => {
     const out: SkyScenario[] = [];
-    const loc = fc && locFor(ctx, fc.value, site.id);
+    const loc = fc && locFor(sh.points, fc.value, id);
     if (loc && pGem && pGfs) out.push(layered(ctx, 'gem', 'deterministic', 'gem_seamless', pGem, loc, 'gem_seamless'), layered(ctx, 'gfs', 'deterministic', 'gfs_seamless', pGfs, loc, 'gfs_seamless'));
-    const el = ens && locFor(ctx, ens.value, site.id);
+    const el = ens && locFor(sh.points, ens.value, id);
     if (el && pEns) {
       for (const key of Object.keys(el.series).filter((k) => k.startsWith('cloud_cover')).sort()) {
         const member = Number(/member(\d+)/.exec(key)?.[1] ?? 0);
         out.push({ id: `ens-${member}`, kind: 'ensemble', model: 'ecmwf_ifs025_ensemble', total: hourlyToSlots(el.times, el.series[key]!, ctx.g.slotStart, SLOTS), low: null, mid: null, high: null, visibilityM: null, provenanceId: pEns });
       }
     }
-    return [...out, ...(clim.get(site.id) ?? [])];
-  }, live);
-  return { activity: { scenarios, observedRecent }, watches, sites };
+    return [id, [...out, ...(clim.get(id) ?? [])]] as [string, SkyScenario[]];
+  }));
+  const members = ens?.value[0] ? Object.keys(ens.value[0].series).filter((k) => k.startsWith('cloud_cover')).length : 0;
+  return { bySite, members };
 }
 
 // ─── Recorded bundle ─────────────────────────────────────────────────────────────────────────
@@ -332,21 +407,24 @@ export function buildRecorded(src: RawSource, dir: string, catalog: SiteCatalog,
   const ref = src.entries.map((e) => e.retrievedAt).sort().at(-1)!; // capture end: every response predates it
   const ctx = new Ctx(src, ref, makeGrid(ref, SLOTS), capturedPoints(src, catalog), kp, catalog);
   ctx.disclosure.push(`Recorded data: real NOAA SWPC, GFZ and Open-Meteo responses captured at ${ref} (${toronto(ref)}) and replayed unchanged. Nothing here updates; this is not a live forecast.`);
-  const c = current(ctx, 'recorded', `recorded-${dir}`);
+  const c = current(ctx, 'recorded', `recorded-${dir}`, [wholeCatalog(ctx)]);
   return assemble(ctx, { bundleId: `recorded-${dir.replace('recorded-', '')}`, mode: 'recorded', label: `Recorded ${toronto(ref)} — not live`, referenceNow: ref }, c.activity, c.watches, c.sites);
 }
 
 // ─── Live bundle ─────────────────────────────────────────────────────────────────────────────
 
-const SECTION_NAMES: Record<SectionId, string> = {
-  space: 'Space weather (NOAA SWPC, GFZ)', sky: 'Cloud forecasts (Open-Meteo)', ens: 'Ensemble cloud forecast (Open-Meteo ECMWF)',
-  clim1: 'Sky climatology 1 of 3 (Open-Meteo ERA5)', clim2: 'Sky climatology 2 of 3 (Open-Meteo ERA5)', clim3: 'Sky climatology 3 of 3 (Open-Meteo ERA5)',
+const KIND_NAMES = { space: 'Space weather (NOAA SWPC, GFZ)', sky: 'Cloud forecasts (Open-Meteo)', ens: 'Ensemble cloud forecast (Open-Meteo ECMWF)' } as const;
+const sectionName = (id: SectionId) => {
+  const { kind, shard, year } = sectionInfo(id);
+  return `${kind === 'clim' ? `Sky climatology ${year + 1} of 3 (Open-Meteo ERA5)` : KIND_NAMES[kind]}${shard ? `, part ${shard + 1}` : ''}`;
 };
 const OM_BATCH_KEY = /^om-(forecast|ensemble|clim-era5-\d{4})$/;
 
 /**
  * Live bundle from the server's raw snapshots, built on the device. Each provenance keeps its entry's own
  * retrievedAt (freshness is the engine's job); a missing or failed key is disclosed, never filled.
+ * Open-Meteo sections come in point shards (snapshot.ts): each shard's sites read only that shard's snapshots, so
+ * a missing or stale shard leaves only its own sites without sky data or ageing, never filled from another shard.
  * `seedId` fixes the climatology sample; by default it is the night (UTC date 12 h before now), so
  * rebuilds through one evening sample the same past nights.
  * issuedAt is when the data was last refreshed (the newest retrievedAt of the entries used), not the build
@@ -357,32 +435,43 @@ export function buildLive(snapshots: readonly Snapshot[], catalog: SiteCatalog, 
   const nowMs = Date.parse(nowIso);
   if (Number.isNaN(nowMs)) throw new Error(`buildLive: bad time ${nowIso}`);
   const ref = isoZ(nowMs);
-  const src = new SnapshotSource(snapshots);
   const points = pointsFor(catalog.sites);
-  // Open-Meteo batches are matched to sites by order: use one only if it was requested for exactly these points.
-  const want = omForm(points, {});
-  for (const e of src.entries.filter((x) => OM_BATCH_KEY.test(x.key))) {
-    const body = new URLSearchParams(e.requestBody ?? '');
-    if (body.get('latitude') !== want.latitude || body.get('longitude') !== want.longitude) src.reject(e.key, 'requested for a different site list than this app has');
-  }
-  const ctx = new Ctx(src, ref, makeGrid(ref, SLOTS), points, decodeKpHistory(kpHistory), catalog);
+  const sections = sectionIdsFor(points.length);
+  const used = snapshots.filter((s) => sections.includes(s.section));
+  const space = new SnapshotSource(used.filter((s) => s.section === 'space'));
+  const n = shardCount(points.length);
+  const shards: (Shard & { src: SnapshotSource })[] = Array.from({ length: n }, (_, k) => {
+    const pts = shardPoints(points, k);
+    const src = new SnapshotSource(used.filter((s) => s.section !== 'space' && sectionInfo(s.section).shard === k));
+    // Open-Meteo batches are matched to sites by order: use one only if it was requested for exactly this shard's points.
+    const want = omForm(pts, {});
+    for (const e of src.entries.filter((x) => OM_BATCH_KEY.test(x.key))) {
+      const body = new URLSearchParams(e.requestBody ?? '');
+      if (body.get('latitude') !== want.latitude || body.get('longitude') !== want.longitude) src.reject(e.key, 'requested for a different site list than this app has');
+    }
+    return { src, points: pts, suffix: k ? `-${k + 1}` : '', label: n > 1 ? ` for forecast sites ${k * SHARD_SIZE + 1}–${k * SHARD_SIZE + pts.length}` : '' };
+  });
+  const sources = [space, ...shards.map((sh) => sh.src)];
+  const ctx = new Ctx(space, ref, makeGrid(ref, SLOTS), points, decodeKpHistory(kpHistory), catalog);
   ctx.disclosure.push(`Live data: NOAA SWPC, GFZ and Open-Meteo responses fetched by the Aurora server and built into this forecast at ${ref} (${toronto(ref)}). Each source lists when it was retrieved; nothing missing is filled in.`);
-  for (const s of snapshots) {
+  for (const s of used) {
     const times = s.entries.map((e) => e.retrievedAt).sort();
     ctx.disclosure.push(times.length
-      ? `${SECTION_NAMES[s.section]}: ${times.length} ${times.length === 1 ? 'response' : 'responses'} retrieved ${times[0] === times.at(-1) ? times[0] : `${times[0]} to ${times.at(-1)}`}.`
-      : `${SECTION_NAMES[s.section]}: no responses yet.`);
+      ? `${sectionName(s.section)}: ${times.length} ${times.length === 1 ? 'response' : 'responses'} retrieved ${times[0] === times.at(-1) ? times[0] : `${times[0]} to ${times.at(-1)}`}.`
+      : `${sectionName(s.section)}: no responses yet.`);
   }
-  for (const id of SECTION_IDS) {
-    if (!snapshots.some((s) => s.section === id)) ctx.disclosure.push(`${SECTION_NAMES[id]}: no snapshot from the server.`);
+  for (const id of sections) {
+    if (!used.some((s) => s.section === id)) ctx.disclosure.push(`${sectionName(id)}: no snapshot from the server.`);
   }
-  for (const e of src.entries) {
-    const f = src.failure(e.key);
-    if (f) ctx.disclosure.push(`The latest fetch of ${e.key} failed (${f.reason} at ${f.at}); the older response retrieved at ${e.retrievedAt} is used.`);
+  for (const src of sources) {
+    for (const e of src.entries) {
+      const f = src.failure(e.key);
+      if (f) ctx.disclosure.push(`The latest fetch of ${e.key}${src === space ? '' : (shards.find((sh) => sh.src === src)?.label ?? '')} failed (${f.reason} at ${f.at}); the older response retrieved at ${e.retrievedAt} is used.`);
+    }
   }
-  const c = current(ctx, 'live', opts.seedId ?? `live-${isoZ(nowMs - 12 * HOUR).slice(0, 10)}`);
+  const c = current(ctx, 'live', opts.seedId ?? `live-${isoZ(nowMs - 12 * HOUR).slice(0, 10)}`, shards);
   const stamp = `${ref.slice(0, 16).replace(/[-:]/g, '')}Z`;
-  const newest = Math.max(...src.entries.filter((e) => src.load(e.key) !== null).map((e) => Date.parse(e.retrievedAt)));
+  const newest = Math.max(...sources.flatMap((src) => src.entries.filter((e) => src.load(e.key) !== null).map((e) => Date.parse(e.retrievedAt))));
   return assemble(ctx, { bundleId: `live-${stamp}`, mode: 'live', label: `Live, built ${toronto(ref)}`, referenceNow: ref }, c.activity, c.watches, c.sites, Number.isFinite(newest) ? isoZ(newest) : ref);
 }
 
@@ -432,26 +521,26 @@ export function buildReplay(def: ReplayDef, src: RawSource, catalog: SiteCatalog
   const pGfs = prev && ctx.prov('om-gfs-reconstructed', 'sky', 'reconstructed', prev.provenance, { model: 'gfs_seamless', note: prevNote('GFS') });
   const era = ctx.need('om-era5', (raw) => parseOpenMeteo(raw, 'archive (ERA5)'), 'ERA5 observed cloud');
   const pEra = era && ctx.prov('om-era5-observed', 'sky', 'observed', era.provenance, { model: 'era5', note: 'ERA5 reanalysis (0.25°): what the cloud actually was, not a forecast. Shown for comparison; no visibility.' });
-  const clim = skyClimatology(ctx, def.id);
+  const clim = skyClimatology(ctx, def.id, wholeCatalog(ctx));
   ctx.disclosure.push(
     run ? `Sky (archived forecast): ECMWF IFS run of ${runInit}, retrieved from Open-Meteo's archive of complete runs.` : 'Sky: no archived ECMWF run was available.',
     'Sky (reconstructed): GEM and GFS total cloud stitched from forecasts made 1–2 days ahead; not a forecast anyone issued at the reference time, and without cloud layers or visibility.',
     'Sky (observed): ERA5 reanalysis is included for comparison only; it is what happened.',
     'No archived cloud ensemble exists for this night, so ensemble members are missing. Light pollution is not assessed yet.',
-    `Climatology: ${ctx.counts.actClim} nights of GFZ definitive Kp and ${ctx.counts.skyClim} nights of ERA5 cloud per site, all from earlier years: observed history used as a baseline, never this night.`,
+    `Climatology: ${ctx.counts.actClim} nights of GFZ definitive Kp and ${skyNights(ctx)} nights of ERA5 cloud per site, all from earlier years: observed history used as a baseline, never this night.`,
     `Sites: access status, OpenStreetMap data and each "checked" date reflect facts gathered in ${catalog.generatedAt.slice(0, 4)}, not on ${def.referenceNow.slice(0, 10)}; rules and lots may have differed then.`,
   );
   const sites = sitesWith(ctx, (site) => {
     const out: SkyScenario[] = [];
-    const rl = run && locFor(ctx, run.value, site.id);
+    const rl = run && locFor(ctx.points, run.value, site.id);
     if (rl && pRun) out.push(layered(ctx, 'ecmwf', 'deterministic', 'ecmwf_ifs', pRun, rl, 'ecmwf_ifs'));
-    const pl = prev && locFor(ctx, prev.value, site.id);
+    const pl = prev && locFor(ctx.points, prev.value, site.id);
     for (const [id, model, pid] of [['gem', 'gem_seamless', pGem], ['gfs', 'gfs_seamless', pGfs]] as const) {
       if (!pl || !pid) continue;
       const byN = [1, 2].map((n) => slotsOf(ctx, pl, `cloud_cover_previous_day${n}`, model));
       out.push({ id, kind: 'deterministic', model, total: offsets.map((n, i) => (n ? byN[n - 1]![i]! : null)), low: null, mid: null, high: null, visibilityM: null, provenanceId: pid });
     }
-    const el = era && locFor(ctx, era.value, site.id);
+    const el = era && locFor(ctx.points, era.value, site.id);
     if (el && pEra) out.push(layered(ctx, 'observed-era5', 'observed', 'era5', pEra, el));
     return [...out, ...(clim.get(site.id) ?? [])];
   });

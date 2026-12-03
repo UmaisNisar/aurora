@@ -6,6 +6,9 @@ import { AccessCard, ChanceNotes, ExplainList, NumbersRow, shareText, SourcesLis
 import { CollapsedMessage, CollapsedSkeleton, CollapsedSummary, SiteSummary } from './components/CollapsedSummary.tsx';
 import { DestinationList, type DestinationSort } from './components/DestinationList.tsx';
 import { InstallCard } from './components/InstallCard.tsx';
+import { NearbyStops, StopCard } from './components/Stops.tsx';
+import { boxAround, CANDIDATE_MIN_ZOOM, STOP_RADIUS_KM, tilesInView, type Bounds } from './candidates/candidates.ts';
+import { useCandidateIndex, useCatalogNames, useTiles } from './candidates/useCandidates.ts';
 import { SourcePicker } from './components/SourcePicker.tsx';
 import { TimelineStrip } from './components/TimelineStrip.tsx';
 import './components/components.css';
@@ -45,6 +48,15 @@ export function App() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const mapRef = useRef<MapHandle>(null);
   const tz = prefs.timeZone;
+  // Candidate stops: tiles in view at zoom >= 9 for the map, tiles around the selected site for its briefing.
+  const [view, setView] = useState<{ zoom: number; bounds: Bounds } | null>(null);
+  const [stopId, setStopId] = useState<string | null>(null);
+  const stopIndex = useCandidateIndex();
+  const idx = stopIndex.status === 'ready' ? stopIndex.index : null;
+  const mapFiles = useMemo(() => (idx && view && view.zoom >= CANDIDATE_MIN_ZOOM ? tilesInView(idx, view.bounds) : []), [idx, view]);
+  const mapStops = useTiles(mapFiles);
+  const stop = stopId ? mapStops.candidates.find((c) => c.id === stopId) ?? null : null;
+  const catalogNames = useCatalogNames(stop !== null);
 
   // The start point is rounded to ~1 km before it is kept anywhere (PRODUCT_SPEC sections 4.1, 7).
   const updatePrefs = (p: PrefsState) => {
@@ -58,6 +70,7 @@ export function App() {
   }, []);
   // A marker or list tap opens the briefing at Half, so the map stays visible; Full shows everything.
   const selectSite = useCallback((id: string) => {
+    setStopId(null);
     setSelectedId(id);
     setDetent((d) => (d === 'full' ? 'full' : 'half'));
   }, []);
@@ -125,6 +138,9 @@ export function App() {
   const live = sources.live.status === 'ready' && mode === 'live' ? sources.live : null;
   const liveDetail = live ? liveLine(live.notUpdating, navigator.onLine !== false, live.dataFrom ? formatTime(live.dataFrom, tz, 0, new Date(live.engineNowMs).toISOString()) : 'unknown time') : undefined;
   const selected = ready?.result.ranked.find((r) => r.siteId === selectedId) ?? null;
+  const selectedSite = selected ? sitesById.get(selected.siteId) : undefined;
+  const siteFiles = useMemo(() => (idx && selectedSite ? tilesInView(idx, boxAround(selectedSite.lat, selectedSite.lon, STOP_RADIUS_KM)) : []), [idx, selectedSite]);
+  const siteStops = useTiles(siteFiles);
   const topInset = 112 + (mode && mode !== 'live' ? 40 : 0);
   const expedition = ready && expeditionId ? ready.result.ranked.find((r) => r.siteId === expeditionId) ?? null : null;
   const expeditionSite = expedition ? sitesById.get(expedition.siteId) : undefined;
@@ -173,7 +189,14 @@ export function App() {
         <TimelineStrip key={selected.siteId} evaluation={selected} timeZone={tz} />
         <ExplainList title="Why this destination?" items={selected.why} provenance={ready.bundle.provenance} emptyText="No reasons were produced." />
         <ExplainList title="What could go wrong" items={selected.risks.filter((r) => r.text !== LONG_DRIVE_RISK)} provenance={ready.bundle.provenance} emptyText="No specific risks were flagged." />
-        {site && <AccessCard access={site.access} referenceNow={refIso} timeZone={tz} />}
+        {site && <AccessCard access={site.access} referenceNow={refIso} timeZone={tz} bortleEst={site.bortleEst} />}
+        <NearbyStops
+          key={`stops-${selected.siteId}`}
+          siteId={selected.siteId}
+          candidates={siteStops.candidates}
+          pending={siteStops.pending || stopIndex.status === 'loading'}
+          failed={siteStops.failed || stopIndex.status === 'error'}
+        />
         <SourcesList provenance={ready.bundle.provenance} freshness={selected.freshness} disclosure={ready.bundle.disclosure} methodVersion={selected.methodVersion} timeZone={tz} />
       </article>
     ) : (
@@ -220,6 +243,10 @@ export function App() {
           bottomInset={sheetPx}
           topInset={topInset}
           onSelectSite={selectSite}
+          candidates={mapStops.candidates}
+          selectedCandidateId={stop?.id ?? null}
+          onSelectCandidate={setStopId}
+          onViewChange={setView}
           onPickPoint={picking ? (p: LatLon) => {
             updatePrefs({ ...prefs, origin: p, originLabel: 'Dropped pin' });
             setPicking(false);
@@ -236,7 +263,16 @@ export function App() {
             <button type="button" onClick={() => setPicking(false)}>Cancel</button>
           </div>
         )}
-        <InstallCard hidden={picking || detent !== 'collapsed'} />
+        <InstallCard hidden={picking || detent !== 'collapsed' || stop !== null} />
+        {stop && detent !== 'full' && (
+          <StopCard
+            stop={stop}
+            siteName={sitesById.get(stop.site)?.name ?? catalogNames?.get(stop.site) ?? `forecast site ${stop.site}`}
+            siteInData={Boolean(ready?.result.ranked.some((r) => r.siteId === stop.site) || ready?.result.outOfRange.some((o) => o.siteId === stop.site))}
+            onOpenSite={ready?.result.ranked.some((r) => r.siteId === stop.site) ? () => selectSite(stop.site) : undefined}
+            onClose={() => setStopId(null)}
+          />
+        )}
         <MapButtons layers={layers} onLayersChange={setLayers} onLocate={() => mapRef.current?.recenter()} canLocate={prefs.origin !== null} hidden={detent !== 'collapsed'} />
         <BottomSheet detent={detent} onDetentChange={onDetentChange} header={header} label="Tonight's answer" onSettledHeight={setSheetPx} scrollKey={selectedId ?? 'list'}>
           {body}
@@ -270,6 +306,7 @@ export function App() {
           liveFallback={sources.liveFallback}
           timeZone={tz}
           disclosure={bundle?.disclosure ?? null}
+          stopData={stopIndex}
         />
       </div>
       {ready && expedition && expeditionSite && (

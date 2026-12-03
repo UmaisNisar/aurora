@@ -1,22 +1,23 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { SectionId, ServiceStatus } from '../../../packages/bundle/src/snapshot.ts';
+import { sectionInfo, type SectionId, type ServiceStatus } from '../../../packages/bundle/src/snapshot.ts';
 import { SNAPSHOT_CONTENT_TYPE } from '../../../packages/bundle/src/snapshot-codec.ts';
 import { readCapped } from './fetcher.ts';
 import { omCostKey } from './scheduled.ts';
-import { SECTIONS, isoNoMs, snapKey, utcDay, type Bindings, type Deps, type SnapMeta } from './types.ts';
+import { isoNoMs, sitesHash, snapKey, utcDay, type Bindings, type Deps, type SnapMeta } from './types.ts';
 
-const CACHE_SECONDS: Record<SectionId, number> = { space: 60, sky: 600, ens: 600, clim1: 3600, clim2: 3600, clim3: 3600 };
+const CACHE_SECONDS = { space: 60, sky: 600, ens: 600, clim: 3600 } as const;
 
 /** Drive-time cells: 0.05° grid centres, inside Ontario and its neighbours (the only area the sites serve). */
 export const CELL_STEP = 0.05;
 export const CELL_BOUNDS = { minLat: 41, maxLat: 57, minLon: -96, maxLon: -74 } as const;
 export const ORS_MATRIX_URL = 'https://api.openrouteservice.org/v2/matrix/driving-car';
 /**
- * openrouteservice allows 500 matrix requests a day, but each miss costs two KV writes (counter + cache) and the
- * cron needs ~240 of KV Free's 1,000 writes a day (scheduled.ts), so new cells stop at 300 (≤ 600 writes).
+ * openrouteservice allows 500 matrix requests a day, but each miss costs two KV writes (counter + cache). The cron's
+ * worst case is <= 594 of KV Free's 1,000 writes a day at 62 sites (scheduled.ts), and alerts and outcome reports
+ * need some too, so new cells stop at 150 (<= 300 writes). ORS is dormant until a key is configured.
  */
-export const ORS_DAILY_STOP = 300;
+export const ORS_DAILY_STOP = 150;
 const STATUS_CACHE_MS = 60_000;
 /**
  * Snapshots are held in memory per isolate for this long, so KV reads are bounded per isolate, not per request:
@@ -35,7 +36,6 @@ const ORS_TIMEOUT_MS = 15_000;
 const ORS_MAX_BYTES = 256 * 1024;
 const ORS_ATTRIBUTION = '© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors';
 
-const sectionParam = z.object({ section: z.enum(SECTIONS as [SectionId, ...SectionId[]]) });
 const dtBody = z.object({ cell: z.string().regex(/^-?\d{1,3}(\.\d{1,6})?,-?\d{1,3}(\.\d{1,6})?$/) }).strict();
 const orsMatrix = z.object({ durations: z.array(z.array(z.number().nullable())).length(1) });
 
@@ -68,15 +68,8 @@ function durationRow(text: string, n: number): (number | null)[] | null {
   }
 }
 
-/** Short FNV-1a hash of the site ids and coordinates, so cached drive times miss when the site list changes. */
-export function sitesHash(points: readonly { id: string; lat: number; lon: number }[]): string {
-  let h = 0x811c9dc5;
-  for (const ch of points.map((p) => `${p.id},${p.lat},${p.lon}`).join(';')) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, '0');
-}
+
+export { sitesHash };
 
 const etagMatches = (header: string | undefined, etag: string) =>
   !!header && header.split(',').some((t) => t.trim().replace(/^W\//, '') === etag || t.trim() === '*');
@@ -85,6 +78,7 @@ export function createApp(deps: Deps) {
   const app = new Hono<{ Bindings: Bindings }>();
   // index.ts builds the app once at module load, so these live per isolate.
   const dtPrefix = `dt:v1:${sitesHash(deps.points)}:`;
+  const sectionParam = z.object({ section: z.enum(deps.sections as [SectionId, ...SectionId[]]) });
   let statusCache: { at: number; status: ServiceStatus } | null = null;
   type Head = { value: ArrayBuffer | null; metadata: SnapMeta | null };
   const sectionCache = new Map<SectionId, { at: number; head: Promise<Head> }>();
@@ -124,26 +118,31 @@ export function createApp(deps: Deps) {
     if (value === null) return c.json({ error: 'not found' }, 404);
     // Without metadata there is no version to name, so no ETag (a constant one would answer 304 to changed data).
     const etag = metadata?.v === 1 ? `"${section}-${metadata.at}"` : null;
-    const headers: Record<string, string> = { 'Cache-Control': `public, max-age=${CACHE_SECONDS[section]}`, ...(etag ? { ETag: etag } : {}) };
+    const headers: Record<string, string> = { 'Cache-Control': `public, max-age=${CACHE_SECONDS[sectionInfo(section).kind]}`, ...(etag ? { ETag: etag } : {}) };
     if (etag && etagMatches(c.req.header('if-none-match'), etag)) return c.body(null, 304, headers);
     // The stored bytes as they are (framed, or legacy JSON until the next cron run rewrites it): never decoded here.
     return c.body(value, 200, { ...headers, 'Content-Type': SNAPSHOT_CONTENT_TYPE });
   });
 
-  // Built from the same per-isolate section cache as the snapshots (KV Free allows only 1,000 list() a day, so
-  // none is used), and reused for 60 s.
+  // Built from each section's KV metadata alone: the value streams are opened and cancelled, never read, so a status
+  // request moves no snapshot bytes however many shards there are. No list() (KV Free allows only 1,000 a day);
+  // reused for 60 s per isolate.
   app.get('/v1/status', async (c) => {
     const now = deps.now();
     const headers = { 'Cache-Control': `public, max-age=${STATUS_CACHE_MS / 1000}` };
     if (statusCache && now.getTime() - statusCache.at < STATUS_CACHE_MS) return c.json(statusCache.status, 200, headers);
     const [heads, cost] = await Promise.all([
-      Promise.all(SECTIONS.map((s) => readSection(c.env.AURORA_KV, s, now.getTime()))),
+      Promise.all(deps.sections.map(async (s) => {
+        const h = await c.env.AURORA_KV.getWithMetadata<SnapMeta>(snapKey(s), 'stream');
+        await h.value?.cancel();
+        return { exists: h.value !== null, metadata: h.metadata };
+      })),
       c.env.AURORA_KV.get(omCostKey(utcDay(now))),
     ]);
-    const sections = Object.fromEntries(SECTIONS.map((s) => [s, null])) as ServiceStatus['sections'];
+    const sections: ServiceStatus['sections'] = Object.fromEntries(deps.sections.map((s) => [s, null]));
     const openMeteoCostToday = Number(cost) || 0;
-    for (const [i, s] of SECTIONS.entries()) {
-      if (heads[i]!.value === null) continue;
+    for (const [i, s] of deps.sections.entries()) {
+      if (!heads[i]!.exists) continue;
       const m = heads[i]!.metadata;
       if (m?.v !== 1) {
         sections[s] = { fetchedAt: null, entries: [], failures: [] };

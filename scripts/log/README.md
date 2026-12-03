@@ -28,8 +28,10 @@ pair of 2026–2027.
    The commit step refuses anything but new files: no edit, delete or rename of an earlier run's file. The write token
    reaches only the fetch and push steps; checkout keeps no credentials, so `npm ci` scripts never see it.
 
-Each run fetches the deployed Worker's `/v1/snapshot/<section>` and builds the live bundle with `buildLive`, as
-the phone does. It then runs `evaluateSite` for each site with:
+Each run reads `data/bundles/sites.json` (the live catalog, written by `npm run bundles` from
+`data/sites/forecast-sites.json`), fetches every `/v1/snapshot/<section>` that catalog uses (its point shards:
+`sky`, `sky2`, `ens`, `ens2`, `clim1`, `clim1b`, …) from the deployed Worker, and builds the live bundle with
+`buildLive`, as the phone does. A missing or failed shard leaves only its own sites without that input. It then runs `evaluateSite` for each site with:
 - `drive` set to 0 min ("at the site");
 - the departure set 25 min before the window start (arrival buffer plus dark adaptation), so the engine's
   search starts at the window start;
@@ -52,11 +54,12 @@ node scripts/log/due.mjs --now 2026-12-01T02:17:00Z                             
 - Exit code: 0 when written or nothing was due, 1 when the bundle could not be built (one error line is
   written), 2 for bad arguments.
 
-## Record (schema 1), one JSON object per line
+## Record (schema 2), one JSON object per line
 
 | Field | Meaning |
 |---|---|
-| `schema`, `loggedAt` | 1; when the line was written |
+| `schema`, `loggedAt` | 2; when the line was written |
+| `siteSetVersion` | the live catalog's version id (`siteSetVersion` of forecast-sites.json), so records from different site sets are never pooled by mistake; null if the catalog has none |
 | `referenceNow`, `bundleIssuedAt` | the engine's now; the live bundle's issue time (its newest input) |
 | `methodVersion`, `policyVersion` | e.g. `m1`, `policy-v0` |
 | `siteId`, `windowId`, `windowStart`, `windowEnd` | the site and the standard window (UTC) |
@@ -68,10 +71,14 @@ node scripts/log/due.mjs --now 2026-12-01T02:17:00Z                             
 | `window` | the engine's recommended window inside the standard one, or null |
 | `components` | §12.2 verification: `activityReachShare` (forecast weight reaching kpReq in a dark slot of the search) and `skyClearShare` (forecast weight with a clear dark slot); null when Can't tell |
 | `provenance` | per input judged for the site: `{ id, origin, retrievedAt, issuedAt, status }` |
-| `slots` | per 30-min slot in the window: `time, kpReq, kpMedian, kpMin, kpMax, ceffByModel, visibility` |
+| `slots` | per 30-min slot in the window: `time, dark, kpReq, kpMedian, kpMin, kpMax, ceffByModel, visibility`. `dark` (schema 2) is true when the engine treats the slot as dark (its darkness class is not `not-dark`, the condition under which it computes `kpReq`); read it instead of inferring darkness from `kpReq`, which is also null when the record is Can't tell |
 | `fetchFailures` | `[{ section, reason }]` for snapshots that could not be fetched or read; `[]` normally |
 
-When the bundle cannot be built, the line is `{ schema, loggedAt, error }` instead.
+When the bundle cannot be built, the line is `{ schema, loggedAt, siteSetVersion, error }` instead
+(`siteSetVersion` null when the catalog itself could not be read).
+
+Schema history: 1 (Phase 3) had no `siteSetVersion` and no per-slot `dark`; every schema-1 record was made for the
+31 seed sites.
 
 The log never holds coordinates, a user origin, drive details or explanation text. A pair logged twice (a
 manual run, a retried run) has the same `siteId`, `windowStart` and `leadTargetH`; deduplicate on those.

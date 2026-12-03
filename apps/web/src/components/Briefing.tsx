@@ -208,7 +208,8 @@ const FLAGGED: Partial<Record<AccessInfo['status'], string>> = {
 };
 const UNCONFIRMED: readonly AccessInfo['status'][] = ['public-parking-hours-unknown', 'check-park-rules', 'unknown'];
 
-export function AccessCard({ access, referenceNow, timeZone }: { access: AccessInfo; referenceNow: string; timeZone: string }) {
+/** `bortleEst` undefined: no darkness line; null: "not yet measured" (no value is ever filled in). */
+export function AccessCard({ access, referenceNow, timeZone, bortleEst }: { access: AccessInfo; referenceNow: string; timeZone: string; bortleEst?: number | null }) {
   const flag = FLAGGED[access.status];
   return (
     <section className="block">
@@ -230,6 +231,9 @@ export function AccessCard({ access, referenceNow, timeZone }: { access: AccessI
           <p className="source__meta">Access source (not a web link): {access.sourceUrl}</p>
         ) : (
           <p className="source__meta">No source for access rules. Check before you go.</p>
+        )}
+        {bortleEst !== undefined && (
+          <p className="source__meta">{bortleEst === null ? 'Darkness not yet measured.' : `Darkness: Bortle class about ${Math.round(bortleEst)} (estimate, not measured on site).`}</p>
         )}
         {access.winterCaveat && isWinter(referenceNow, timeZone) && (
           <p className="access__winter">Winter: the lot may not be ploughed or open. Check before you go.</p>
