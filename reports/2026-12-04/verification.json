@@ -1,0 +1,279 @@
+{
+ "generatedAt": "2026-12-04T19:12:55Z",
+ "reference": "sample climatology (the sample base rate)",
+ "bootstrap": {
+  "resamples": 1000,
+  "seed": 20261203,
+  "level": 0.95,
+  "unit": "night"
+ },
+ "eventNightDefinition": "A night (the local date of the window start minus 12 h, America/Toronto; both windows of an evening and all sites share it) with at least one observed event (outcome 1) among the scored evaluations of that component and lead bin.",
+ "notes": [
+  "Activity truth: GFZ Kp (kp.gfz.de, CC BY 4.0) per 3-h UTC block. Status \"def\" is definitive; any other status (\"pre\", \"now\") is provisional and scored only in the provisional stream.",
+  "Sky truth: ERA5 hourly low, mid and high cloud (Open-Meteo historical archive, models=era5, the grid cell nearest the site). Clear = the engine's own effective cloud max(low, mid, 0.5·high) ≤ 30%, as in its isClear. A 30-min slot uses the hour it starts in.",
+  "ERA5 has no visibility: the visibility part of the engine's \"clear\" (visibility ≥ 1000 m) is not verified.",
+  "Darkness: schema-2 records use the engine's per-slot dark flag; schema-1 records infer it from kpReq (set only in dark slots)."
+ ],
+ "counts": {
+  "lines": 217,
+  "errorLines": 0,
+  "malformed": 0,
+  "duplicates": 124,
+  "cantTell": 0,
+  "nullComponents": 0,
+  "outsideLeadBins": 0,
+  "badTruth": 0,
+  "activity": {
+   "scored": 0,
+   "provisional": 31,
+   "immature": 62
+  },
+  "sky": {
+   "scored": 0,
+   "provisional": 0,
+   "immature": 93,
+   "darknessUnknown": 0
+  }
+ },
+ "cells": [
+  {
+   "stream": "definitive",
+   "component": "activity",
+   "leadBin": "0-6h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "activity",
+   "leadBin": "6-24h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "activity",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "sky",
+   "leadBin": "0-6h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "sky",
+   "leadBin": "6-24h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "sky",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "activity",
+   "leadBin": "0-6h",
+   "n": 31,
+   "nights": 1,
+   "scores": {
+    "n": 31,
+    "nights": 1,
+    "eventNights": 0,
+    "baseRate": 0,
+    "brier": 0,
+    "reference": "sample climatology (the sample base rate)",
+    "bss": null,
+    "logLoss": 9.99200722162641e-16,
+    "reliability": [
+     {
+      "lo": 0,
+      "hi": 0.1,
+      "n": 31,
+      "meanForecast": 0,
+      "observedFreq": 0
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.9,
+      "hi": 1,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     }
+    ],
+    "fit": {
+     "ok": false,
+     "reason": "one-class",
+     "detail": "every outcome is 0"
+    },
+    "auc": null,
+    "ci": {
+     "brier": {
+      "lo": 0,
+      "hi": 0,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "bss": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "slope": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "intercept": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "auc": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     }
+    }
+   },
+   "switch": null,
+   "note": "provisional truth: reported for information, never used for the Calibrated switch"
+  },
+  {
+   "stream": "provisional",
+   "component": "activity",
+   "leadBin": "6-24h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "activity",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "sky",
+   "leadBin": "0-6h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "sky",
+   "leadBin": "6-24h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "sky",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  }
+ ]
+}
