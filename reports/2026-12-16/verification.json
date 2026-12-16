@@ -1,0 +1,655 @@
+{
+ "generatedAt": "2026-12-16T04:47:29Z",
+ "reference": "sample climatology (the sample base rate)",
+ "bootstrap": {
+  "resamples": 1000,
+  "seed": 20261203,
+  "level": 0.95,
+  "unit": "night"
+ },
+ "eventNightDefinition": "A night (the local date of the window start minus 12 h, America/Toronto; both windows of an evening and all sites share it) with at least one observed event (outcome 1) among the scored evaluations of that component and lead bin.",
+ "notes": [
+  "Activity truth: GFZ Kp (kp.gfz.de, CC BY 4.0) per 3-h UTC block. Status \"def\" is definitive; any other status (\"pre\", \"now\") is provisional and scored only in the provisional stream.",
+  "Sky truth: ERA5 hourly low, mid and high cloud (Open-Meteo historical archive, models=era5, the grid cell nearest the site). Clear = the engine's own effective cloud max(low, mid, 0.5·high) ≤ 30%, as in its isClear. A 30-min slot uses the hour it starts in.",
+  "ERA5 has no visibility: the visibility part of the engine's \"clear\" (visibility ≥ 1000 m) is not verified.",
+  "Darkness: schema-2 records use the engine's per-slot dark flag; schema-1 records infer it from kpReq (set only in dark slots)."
+ ],
+ "counts": {
+  "lines": 775,
+  "errorLines": 0,
+  "malformed": 0,
+  "duplicates": 124,
+  "cantTell": 186,
+  "nullComponents": 0,
+  "outsideLeadBins": 0,
+  "badTruth": 0,
+  "activity": {
+   "scored": 0,
+   "provisional": 465,
+   "immature": 0
+  },
+  "sky": {
+   "scored": 341,
+   "provisional": 0,
+   "immature": 124,
+   "darknessUnknown": 0
+  }
+ },
+ "cells": [
+  {
+   "stream": "definitive",
+   "component": "activity",
+   "leadBin": "0-6h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "activity",
+   "leadBin": "6-24h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "activity",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "definitive",
+   "component": "sky",
+   "leadBin": "0-6h",
+   "n": 93,
+   "nights": 2,
+   "scores": {
+    "n": 93,
+    "nights": 2,
+    "eventNights": 2,
+    "baseRate": 0.40860215053763443,
+    "brier": 0.18098038182795698,
+    "reference": "sample climatology (the sample base rate)",
+    "bss": 0.2510529557751209,
+    "logLoss": 0.5247759461657215,
+    "reliability": [
+     {
+      "lo": 0,
+      "hi": 0.1,
+      "n": 35,
+      "meanForecast": 0.003920000000000001,
+      "observedFreq": 0.05714285714285714
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 7,
+      "meanForecast": 0.14707142857142855,
+      "observedFreq": 0.42857142857142855
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 20,
+      "meanForecast": 0.26175999999999994,
+      "observedFreq": 0.45
+     },
+     {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 10,
+      "meanForecast": 0.36273999999999995,
+      "observedFreq": 0.8
+     },
+     {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 2,
+      "meanForecast": 0.4657,
+      "observedFreq": 0.5
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 12,
+      "meanForecast": 0.5163333333333333,
+      "observedFreq": 0.6666666666666666
+     },
+     {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 1,
+      "meanForecast": 0.6569,
+      "observedFreq": 1
+     },
+     {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 2,
+      "meanForecast": 0.7647,
+      "observedFreq": 1
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 2,
+      "meanForecast": 0.85785,
+      "observedFreq": 1
+     },
+     {
+      "lo": 0.9,
+      "hi": 1,
+      "n": 2,
+      "meanForecast": 0.9510000000000001,
+      "observedFreq": 1
+     }
+    ],
+    "fit": {
+     "ok": true,
+     "slope": 0.7682129987192977,
+     "intercept": 1.0033769963486532,
+     "iterations": 8
+    },
+    "auc": 0.885645933014354,
+    "ci": {
+     "brier": {
+      "lo": 0.11320222935483873,
+      "hi": 0.31653668677419355,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "bss": {
+      "lo": -1.0279450399333312,
+      "hi": 0.31687697073783194,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "slope": {
+      "lo": 0.5944647233373033,
+      "hi": 1.030548600874852,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "intercept": {
+      "lo": 0.06453265366211929,
+      "hi": 1.9607145782390119,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "auc": {
+      "lo": 0.72,
+      "hi": 0.885645933014354,
+      "failed": 0,
+      "resamples": 1000
+     }
+    }
+   },
+   "switch": {
+    "pass": false,
+    "reasons": [
+     "independent event nights 2 < 30",
+     "evaluations 93 < 300",
+     "BSS 95% CI [-1.028, 0.317] does not exclude 0",
+     "slope 95% CI [0.594, 1.031] is not inside [0.7, 1.3]",
+     "intercept 95% CI [0.065, 1.961] does not include 0"
+    ]
+   },
+   "note": null
+  },
+  {
+   "stream": "definitive",
+   "component": "sky",
+   "leadBin": "6-24h",
+   "n": 248,
+   "nights": 4,
+   "scores": {
+    "n": 248,
+    "nights": 4,
+    "eventNights": 4,
+    "baseRate": 0.3225806451612903,
+    "brier": 0.1586590924193549,
+    "reference": "sample climatology (the sample base rate)",
+    "bss": 0.2739457723095262,
+    "logLoss": 0.6244864169768437,
+    "reliability": [
+     {
+      "lo": 0,
+      "hi": 0.1,
+      "n": 52,
+      "meanForecast": 0.012815384615384616,
+      "observedFreq": 0.09615384615384616
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 3,
+      "meanForecast": 0.13396666666666668,
+      "observedFreq": 0.6666666666666666
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 65,
+      "meanForecast": 0.26108153846153853,
+      "observedFreq": 0.07692307692307693
+     },
+     {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 21,
+      "meanForecast": 0.34498095238095244,
+      "observedFreq": 0.23809523809523808
+     },
+     {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 7,
+      "meanForecast": 0.465,
+      "observedFreq": 0.2857142857142857
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 29,
+      "meanForecast": 0.5533931034482759,
+      "observedFreq": 0.41379310344827586
+     },
+     {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 30,
+      "meanForecast": 0.65247,
+      "observedFreq": 0.5333333333333333
+     },
+     {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 11,
+      "meanForecast": 0.7139181818181817,
+      "observedFreq": 0.45454545454545453
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 9,
+      "meanForecast": 0.8572888888888888,
+      "observedFreq": 1
+     },
+     {
+      "lo": 0.9,
+      "hi": 1,
+      "n": 21,
+      "meanForecast": 0.9603333333333334,
+      "observedFreq": 0.9047619047619048
+     }
+    ],
+    "fit": {
+     "ok": true,
+     "slope": 0.6750945428491345,
+     "intercept": -0.5410469228765766,
+     "iterations": 7
+    },
+    "auc": 0.8316964285714286,
+    "ci": {
+     "brier": {
+      "lo": 0.1347358523054436,
+      "hi": 0.18587173973991933,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "bss": {
+      "lo": -0.4612622470046088,
+      "hi": 0.40308835535857745,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "slope": {
+      "lo": 0.34927947137041715,
+      "hi": 1.620933072755898,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "intercept": {
+      "lo": -2.0525462269807293,
+      "hi": 0.3527084362127531,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "auc": {
+      "lo": 0.6685064935064935,
+      "hi": 0.8756379264034381,
+      "failed": 0,
+      "resamples": 1000
+     }
+    }
+   },
+   "switch": {
+    "pass": false,
+    "reasons": [
+     "independent event nights 4 < 30",
+     "evaluations 248 < 300",
+     "BSS 95% CI [-0.461, 0.403] does not exclude 0",
+     "slope 95% CI [0.349, 1.621] is not inside [0.7, 1.3]"
+    ]
+   },
+   "note": null
+  },
+  {
+   "stream": "definitive",
+   "component": "sky",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "activity",
+   "leadBin": "0-6h",
+   "n": 155,
+   "nights": 3,
+   "scores": {
+    "n": 155,
+    "nights": 3,
+    "eventNights": 0,
+    "baseRate": 0,
+    "brier": 0,
+    "reference": "sample climatology (the sample base rate)",
+    "bss": null,
+    "logLoss": 9.99200722162641e-16,
+    "reliability": [
+     {
+      "lo": 0,
+      "hi": 0.1,
+      "n": 155,
+      "meanForecast": 0,
+      "observedFreq": 0
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.9,
+      "hi": 1,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     }
+    ],
+    "fit": {
+     "ok": false,
+     "reason": "one-class",
+     "detail": "every outcome is 0"
+    },
+    "auc": null,
+    "ci": {
+     "brier": {
+      "lo": 0,
+      "hi": 0,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "bss": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "slope": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "intercept": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "auc": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     }
+    }
+   },
+   "switch": null,
+   "note": "provisional truth: reported for information, never used for the Calibrated switch"
+  },
+  {
+   "stream": "provisional",
+   "component": "activity",
+   "leadBin": "6-24h",
+   "n": 310,
+   "nights": 5,
+   "scores": {
+    "n": 310,
+    "nights": 5,
+    "eventNights": 0,
+    "baseRate": 0,
+    "brier": 0,
+    "reference": "sample climatology (the sample base rate)",
+    "bss": null,
+    "logLoss": 9.99200722162641e-16,
+    "reliability": [
+     {
+      "lo": 0,
+      "hi": 0.1,
+      "n": 310,
+      "meanForecast": 0,
+      "observedFreq": 0
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.3,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.3,
+      "hi": 0.4,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.4,
+      "hi": 0.5,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.6,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.6,
+      "hi": 0.7,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.7,
+      "hi": 0.8,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     },
+     {
+      "lo": 0.9,
+      "hi": 1,
+      "n": 0,
+      "meanForecast": null,
+      "observedFreq": null
+     }
+    ],
+    "fit": {
+     "ok": false,
+     "reason": "one-class",
+     "detail": "every outcome is 0"
+    },
+    "auc": null,
+    "ci": {
+     "brier": {
+      "lo": 0,
+      "hi": 0,
+      "failed": 0,
+      "resamples": 1000
+     },
+     "bss": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "slope": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "intercept": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     },
+     "auc": {
+      "lo": null,
+      "hi": null,
+      "failed": 1000,
+      "resamples": 1000
+     }
+    }
+   },
+   "switch": null,
+   "note": "provisional truth: reported for information, never used for the Calibrated switch"
+  },
+  {
+   "stream": "provisional",
+   "component": "activity",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "sky",
+   "leadBin": "0-6h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "sky",
+   "leadBin": "6-24h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  },
+  {
+   "stream": "provisional",
+   "component": "sky",
+   "leadBin": "24-72h",
+   "n": 0,
+   "nights": 0,
+   "scores": null,
+   "switch": null,
+   "note": "no matured records yet"
+  }
+ ]
+}
