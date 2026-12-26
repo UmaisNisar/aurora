@@ -14,11 +14,11 @@
     // One section per invocation (Workers Free: 10 ms CPU each); dispatched by time in src/scheduled.ts (CRONS).
     // Open-Meteo sections are point shards of ≤ 31 forecast sites (packages/bundle/src/snapshot.ts), with slots for 3:
     // space every 10 min; sky/sky2/sky3 hourly at :05/:15/:45; ens/ens2/ens3 at :25/:35/:55 (downloads only a new
-    // ECMWF run); ERA5 year 1/2/3 at 03/04/05 UTC, shard 1/2/3 at :07/:17/:27 (clim1, clim1b, clim1c …).
+    // ECMWF run); ERA5 year 1/2/3 at 03/04/05 UTC in cloud slots the catalog leaves idle (62 sites: :45, :55).
     // A slot whose shard the catalog does not use reads and writes nothing. At most one Open-Meteo section a minute
-    // (≤ ~158 weighted calls, the limit is 600). The 4th trigger (2-59/10) is the activity-only alert tick
-    // (src/alerts.ts), on minutes no section uses. Uses 4 of the account's 5 cron triggers.
-    "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "7,17,27 3,4,5 * * *", "2-59/10 * * * *"]
+    // (≤ ~158 weighted calls, the limit is 600). The 3rd trigger (2-59/10) is the activity-only alert tick
+    // (src/alerts.ts), on minutes no section uses. Uses 3 of the account's 5 cron triggers.
+    "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "2-59/10 * * * *"]
   },
   // Not secrets. VAPID_PUBLIC_KEY (base64url, printed by scripts/gen-vapid.mjs) is added here at deploy; the private
   // key and ADMIN_TOKEN are Worker secrets (`wrangler secret put`), never in this file.

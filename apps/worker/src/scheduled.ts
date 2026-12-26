@@ -1,4 +1,4 @@
-import { ALL_SECTION_IDS, sectionInfo, shardPoints, type FetchFailure, type SectionId } from '../../../packages/bundle/src/snapshot.ts';
+import { sectionInfo, shardPoints, type FetchFailure, type SectionId } from '../../../packages/bundle/src/snapshot.ts';
 import { decodeSnapshot, encodeSnapshot, readFrame, toRawSnapshot, type RawSnapshot, type RawSnapshotEntry } from '../../../packages/bundle/src/snapshot-codec.ts';
 import { fetchEntry } from './fetcher.ts';
 import { isoNoMs, sitesHash, snapKey, utcDay, type Deps, type Kv, type SnapMeta } from './types.ts';
@@ -40,30 +40,42 @@ export const RUN_GROUPS: readonly { data: string; metas: readonly string[] }[] =
 
 /** Open-Meteo sections on the cloud cron, by minute. Shard 1 keeps :05 (sky) and :25 (ens). */
 const CLOUD_AT_MINUTE: Partial<Record<number, SectionId>> = { 5: 'sky', 15: 'sky2', 25: 'ens', 35: 'ens2', 45: 'sky3', 55: 'ens3' };
-/** ERA5 on the clim cron: the hour picks the year (03/04/05 UTC = clim1/2/3), the minute the shard (:07/:17/:27). */
+const CLOUD_MINUTES = Object.keys(CLOUD_AT_MINUTE).map(Number).sort((a, b) => a - b);
+const idleCloudMinutes = (active: readonly SectionId[]) => CLOUD_MINUTES.filter((m) => !active.includes(CLOUD_AT_MINUTE[m]!));
+/** ERA5 has no cron of its own: the hour picks the year (03/04/05 UTC = clim1/2/3), the minute the shard (climMinutes). */
 const CLIM_HOURS = [3, 4, 5];
-const CLIM_MINUTES = [7, 17, 27];
 /**
- * The crons in wrangler.jsonc (4 of the account's 5). They never fire in the same minute, so each invocation does one
+ * The minute of each clim shard: the last idle cloud slots (62 sites: :45, :55; 31: :55). At 93 sites no cloud slot is
+ * idle, so ERA5 takes the place of space at :10/:20/:30 of its three hours: still one section per invocation.
+ */
+function climMinutes(active: readonly SectionId[]): number[] {
+  const shards = active.filter((s) => { const i = sectionInfo(s); return i.kind === 'clim' && i.year === 0; }).length;
+  const idle = idleCloudMinutes(active);
+  return idle.length >= shards ? idle.slice(idle.length - shards) : [10, 20, 30].slice(0, shards);
+}
+/** The clim section due at this minute, if any. */
+function climDue(at: Date, active: readonly SectionId[]): SectionId | undefined {
+  const year = CLIM_HOURS.indexOf(at.getUTCHours());
+  const shard = year < 0 ? -1 : climMinutes(active).indexOf(at.getUTCMinutes());
+  return shard < 0 ? undefined : active.find((s) => { const i = sectionInfo(s); return i.kind === 'clim' && i.year === year && i.shard === shard; });
+}
+/**
+ * The crons in wrangler.jsonc (3 of the account's 5). They never fire in the same minute, so each invocation does one
  * section, or (alerts, minutes 2-59/10) the activity-only alert tick in alerts.ts, which index.ts dispatches by cron. Slots exist for MAX_SHARDS shards; a slot whose shard the catalog does not use does nothing.
  */
-export const CRONS = { space: '*/10 * * * *', cloud: '5,15,25,35,45,55 * * * *', clim: '7,17,27 3,4,5 * * *', alerts: '2-59/10 * * * *' } as const;
+export const CRONS = { space: '*/10 * * * *', cloud: '5,15,25,35,45,55 * * * *', alerts: '2-59/10 * * * *' } as const;
 
 /**
  * Which of the catalog's `active` sections a cron invocation runs, from its scheduled time (always a whole minute):
- * space on the 10-minute cron; sky shards at :05/:15/:45 and ens shards at :25/:35/:55 of each hour; ERA5 year y
- * shard k at hour 03+y, minute :07+10k UTC. One section per invocation, each its own KV value, because Workers Free
+ * space on the 10-minute cron; sky shards at :05/:15/:45 and ens shards at :25/:35/:55 of each hour; ERA5 year y at
+ * hour 03+y UTC, in cloud slots the catalog leaves idle (climMinutes). One section per invocation, each its own KV value, because Workers Free
  * allows 10 ms of CPU per invocation and CPU grows with every byte a run moves, including a previous value it reads
  * back and rewrites (2026-11-30). A section with no usable snapshot (first deploy, a lost value, a shard added to the
  * catalog or with changed points) is a bootstrap candidate, run only on a bootstrap tick (bootstrapTick).
  */
 export function sectionsDue(at: Date, present: ReadonlySet<SectionId>, active: readonly SectionId[]): { scheduled: SectionId[]; bootstrap: SectionId[] } {
   const m = at.getUTCMinutes();
-  const spaceTick = m % 10 === 0;
-  const year = CLIM_HOURS.indexOf(at.getUTCHours());
-  const shard = CLIM_MINUTES.indexOf(m);
-  const clim = year >= 0 && shard >= 0 ? ALL_SECTION_IDS.find((s) => { const i = sectionInfo(s); return i.kind === 'clim' && i.year === year && i.shard === shard; }) : undefined;
-  const slot = spaceTick ? 'space' : (CLOUD_AT_MINUTE[m] ?? clim);
+  const slot = climDue(at, active) ?? (m % 10 === 0 ? 'space' : CLOUD_AT_MINUTE[m]);
   const scheduled = slot && active.includes(slot) ? [slot] : [];
   // Clim shards first: sky, ens and space also come round at their own slot within the hour, clim only once a day.
   const absent = bootstrapTick(at, active) ? active.filter((s) => !present.has(s) && !scheduled.includes(s)) : [];
@@ -76,12 +88,13 @@ export function sectionsDue(at: Date, present: ReadonlySet<SectionId>, active: r
  * bootstraps run only in IDLE invocations: cloud-cron minutes whose slot section the catalog does not use (at 62
  * sites :45 and :55; at 31 also :15 and :35). Sky and ens are fetched in full at their own slot anyway, so in
  * practice only clim shards wait for a bootstrap. A catalog with no idle cloud slot (93 sites) falls back to the space
- * tick, and those runs exceed 10 ms of CPU: that is the price of 93 sites.
+ * tick, and those runs exceed 10 ms of CPU: that is the price of 93 sites. A slot ERA5 is due in is not idle.
  */
 export function bootstrapTick(at: Date, active: readonly SectionId[]): boolean {
   const m = at.getUTCMinutes();
-  const idle = (min: number) => CLOUD_AT_MINUTE[min] !== undefined && !active.includes(CLOUD_AT_MINUTE[min]);
-  return idle(m) || (m % 10 === 0 && !Object.keys(CLOUD_AT_MINUTE).some((k) => idle(Number(k))));
+  if (climDue(at, active)) return false;
+  const idle = idleCloudMinutes(active);
+  return idle.includes(m) || (m % 10 === 0 && idle.length === 0);
 }
 
 /**

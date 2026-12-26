@@ -6,7 +6,7 @@ import { runScheduled } from './scheduled.ts';
 import { FakeKv, POINTS, allOk, makeDeps, type Route } from './test-helpers.ts';
 
 const NOW = new Date('2026-11-30T05:10:00Z');
-const CLIM_AT = new Date('2026-11-30T03:07:00Z');
+const CLIM_AT = new Date('2026-11-30T03:55:00Z');
 const ENS_AT = new Date('2026-11-30T04:25:00Z');
 const SKY_AT = new Date('2026-11-30T05:05:00Z');
 const DT = `dt:v1:${sitesHash(POINTS)}:`;
