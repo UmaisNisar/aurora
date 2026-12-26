@@ -87,7 +87,8 @@ moves, so the forecast-site count is capped by cost, not by design: **62 sites**
   whose CPU was measured, one shard per section and cron invocation. Ids follow from the catalog size
   (`sectionIdsFor`): `sky`, `sky2`, `sky3`; `ens`, `ens2`, `ens3`; `clim1`, `clim1b`, `clim1c` … `clim3c`. Shard 1
   keeps the ids from before, so stored values stay valid. Space stays one section.
-- **Schedule** (UTC, still 3 crons): space `*/10 * * * *`; cloud `5,15,25,35,45,55 * * * *` (sky shards at
+- **Schedule** (UTC; since 2026-12-25 clim has no cron of its own and runs at 03/04/05 in idle cloud slots, `climMinutes` in
+  `scheduled.ts`; before that, 3 crons): space `*/10 * * * *`; cloud `5,15,25,35,45,55 * * * *` (sky shards at
   :05/:15/:45, ens shards at :25/:35/:55); clim `7,17,27 3,4,5 * * *` (year by hour, shard by minute). A slot whose
   shard the catalog does not use does nothing. Each ens shard downloads only when its own meta shows a new
   ECMWF run, and keeps its run metadata paired with its own data.

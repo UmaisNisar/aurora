@@ -97,14 +97,14 @@ describe('no earlier snapshot (first run)', () => {
     const era5 = (years: number[]) => years.map((y) => `Missing: ERA5 sky climatology for ${y} (not fetched).`);
     const ens = ['Missing: ECMWF ensemble cloud (not fetched).', 'Missing: ecmwf_ifs025_ensemble run metadata (not fetched).'];
     await cron(kv, T0); // 03:00: space only
-    // 03:05 sky, 03:07 clim1 (its own slot), 03:15 idle: clim2 (clim first), 03:25 ens (its own slot), 03:35 idle: clim3
-    const expected: [number, string[]][] = [[5, [...ens, ...era5([2023, 2024, 2025])]], [7, [...ens, ...era5([2024, 2025])]], [15, [...ens, ...era5([2025])]], [25, era5([2025])], [35, []]];
+    // 03:05 sky, 03:15 idle: clim1 (clim first), 03:25 ens (its own slot), 03:35 idle: clim2, 03:45 idle: clim3
+    const expected: [number, string[]][] = [[5, [...ens, ...era5([2023, 2024, 2025])]], [15, [...ens, ...era5([2024, 2025])]], [25, era5([2024, 2025])], [35, era5([2025])], [45, []]];
     for (const [min, want] of expected) {
       const at = T0 + min * 60_000;
       await cron(kv, at);
       expect(await missing(at), `minute ${min}`).toEqual(want);
     }
-    const T1 = T0 + 35 * 60_000;
+    const T1 = T0 + 45 * 60_000;
     const { disclosure, r } = await phone(kv, T1);
     expect(disclosure.filter((d) => /^(Missing|Dropped|The latest fetch)/.test(d))).toEqual([]);
     expect(usedBy(r, 'gfz-kp-ensemble')).toBe(r.ranked.length);

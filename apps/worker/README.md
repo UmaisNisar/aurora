@@ -1,8 +1,8 @@
 # @aurora/worker
 
 Cloudflare Worker (Free plan). It serves the PWA from `apps/web/dist` and the `/v1` API. It never builds
-bundles: three crons store provider responses verbatim in KV, one section per invocation, and the phone builds the
-bundle. Contract: `packages/bundle/src/snapshot.ts`. A fourth cron runs the activity-only alert tick (below).
+bundles: two crons store provider responses verbatim in KV, one section per invocation, and the phone builds the
+bundle. Contract: `packages/bundle/src/snapshot.ts`. A third cron runs the activity-only alert tick (below).
 
 The forecast sites come from the live catalog `data/sites/forecast-sites.json`. Every Open-Meteo section is split
 into point shards of at most 31 sites (catalog order), one shard per section; the schedule has slots for 3 shards
@@ -13,11 +13,11 @@ into point shards of at most 31 sites (catalog order), one shard per section; th
 | `snap:space` | every 10 min | SWPC and GFZ space weather |
 | `snap:sky`, `sky2`, `sky3` | :05, :15, :45 hourly | Open-Meteo cloud forecast (GEM/HRRR/GFS) and its 3 model-run metas, one shard each |
 | `snap:ens`, `ens2`, `ens3` | :25, :35, :55 hourly | ECMWF ensemble and its meta, one shard each. Downloaded only when that shard's meta shows a new run; otherwise no read and no write |
-| `snap:clim1`, `clim1b`, `clim1c` … `clim3c` | year 1/2/3 at 03/04/05, shard 1/2/3 at :07/:17/:27 | one ERA5 cloud year and shard each |
+| `snap:clim1`, `clim1b`, `clim1c` … `clim3c` | year 1/2/3 at 03/04/05, in the last idle cloud slots (62 sites: shard 1 at :45, 2 at :55; 31: :55; 93: in place of space at :10/:20/:30) | one ERA5 cloud year and shard each |
 
 A cloud slot whose shard the catalog does not use is an **idle slot** (at 62 sites :45 and :55; at 31 also :15 and
 :35): it bootstraps one section with no usable stored value (first deploy, lost value, a shard added to the catalog),
-clim shards first, and does nothing else. A space tick plus a bootstrap measured 11–19 ms of CPU on Cloudflare
+clim shards first, and does nothing else (except at 03–05 UTC, when the daily clim runs use these slots). A space tick plus a bootstrap measured 11–19 ms of CPU on Cloudflare
 (2026-12-03), one section ~6 ms, so no invocation does two sections' work. Sky and ens are fetched in full at their own
 slot anyway, so only clim shards wait for an idle slot: all 11 sections at 62 sites are filled within 3 h of a deploy.
 At 93 sites there is no idle slot and the space tick bootstraps instead, over 10 ms of CPU: the price of 93 sites.
