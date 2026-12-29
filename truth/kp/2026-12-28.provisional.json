@@ -1,0 +1,48 @@
+{
+ "source": "GFZ Potsdam Kp, kp.gfz.de (CC BY 4.0)",
+ "day": "2026-12-28",
+ "status": "provisional",
+ "retrievedAt": "2026-12-29T18:07:48Z",
+ "values": [
+  {
+   "blockStart": "2026-12-28T00:00:00Z",
+   "kp": 1,
+   "status": "pre"
+  },
+  {
+   "blockStart": "2026-12-28T03:00:00Z",
+   "kp": 1,
+   "status": "pre"
+  },
+  {
+   "blockStart": "2026-12-28T06:00:00Z",
+   "kp": 0.667,
+   "status": "pre"
+  },
+  {
+   "blockStart": "2026-12-28T09:00:00Z",
+   "kp": 1.333,
+   "status": "pre"
+  },
+  {
+   "blockStart": "2026-12-28T12:00:00Z",
+   "kp": 2,
+   "status": "pre"
+  },
+  {
+   "blockStart": "2026-12-28T15:00:00Z",
+   "kp": 2.333,
+   "status": "pre"
+  },
+  {
+   "blockStart": "2026-12-28T18:00:00Z",
+   "kp": 1.667,
+   "status": "pre"
+  },
+  {
+   "blockStart": "2026-12-28T21:00:00Z",
+   "kp": 2,
+   "status": "pre"
+  }
+ ]
+}
